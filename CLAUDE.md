@@ -150,6 +150,11 @@ Crew Desk wischen (`asl.desk`). ASL Fly Reiter `enroute` (`js/apps/enroute.js`):
 **Nicht übernommen:** Anfangssteigflug („initial climb“) an deutschen Flughäfen – dafür gibt es keine geprüfte offene Quelle; nur mit
 Daten der VA oder aus dem AIP in eigenen Worten nachtragen.
 
+## 2.9 Turbulenz und Anschnallzeichen
+
+`js/turb.js` (`turbLegs`, `turbAreas`, `seatbeltNext`): nur aus OFP-Winden (`wind_data`, `shear`, `tropopause_feet`) und echten SIGMETs –
+keine erfundenen Turbulenzmeldungen. Karte `drawTurb` in `js/apps/map.js` (Schalter TURB), Liste `turbCard` im Reiter Enroute, To do „seatbelt“.
+
 ## Updates
 
 Jede sichtbare Neuerung als neuer Eintrag oben in `js/whatsnew.js` (nur, was das Pad wirklich kann). Das Pad zeigt ihn einmal

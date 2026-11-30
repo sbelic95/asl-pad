@@ -2,8 +2,9 @@
 // the route. Everything comes from the SimBrief OFP (detailed navlog: wind_data per fix) – the pad computes only the
 // wind component along the track from those numbers, no performance.
 import { t, nf } from "../i18n.js";
-import { esc, bearing, distNm } from "../util.js";
+import { esc, bearing, distNm, hhmmz } from "../util.js";
 import { cityOf } from "../tz.js";
+import { turbAreas, TURB_COL, TURB_NAME } from "../turb.js";
 
 const fl = (ft) => "FL" + String(Math.round(ft / 100)).padStart(3, "0");
 // SimBrief gives the transition level in feet (e.g. 7000); a small number is already a flight level
@@ -21,9 +22,19 @@ function transCard(o) {
     <p class="dim er-note">${t("From the SimBrief flight plan. Where the transition level changes with the QNH, ATC or the ATIS gives the one that counts.")}</p></div>`;
 }
 
+// where the seatbelt signs should be on: turbulence areas from the winds and SIGMETs, take-off and landing
+export function turbCard(o) {
+  const list = turbAreas(o);
+  const row = (a) => `<div class="tb-row"><i style="background:${TURB_COL[a.lvl]}"></i><div><b>${esc(a.fromFix)} → ${esc(a.toFix)}</b> <span class="dim">${nf(Math.round(a.nm))} NM${a.at ? ` · ${hhmmz(a.at)}–${hhmmz(a.until)}` : ""}</span>
+      <div class="dim tb-why">${a.lvl ? esc(t(TURB_NAME[a.lvl])) + " · " : ""}${a.why.map(esc).join(" · ")}</div></div>${a.lvl >= 1 ? `<span class="tb-belt">${t("Seatbelt on")}</span>` : `<span class="tb-belt off">${t("Seatbelt on")}</span>`}</div>`;
+  return `<div class="card"><div class="er-head"><div class="lbl">${t("Turbulence & seatbelt signs")}</div><span class="dim">${t("Estimate from SimBrief winds and SIGMETs – the map shows the same areas")}</span></div>
+    ${list.length ? list.map(row).join("") : `<p class="dim">${t("No turbulence expected on the route")}</p>`}
+    <p class="dim er-note">${t("Clear-air turbulence is likely where the wind changes fast with height (5 kt per 1000 ft and more) or along the route (40 kt within 150 NM), and near a strong jet stream at the tropopause. Reports from other pilots and ATC always come first.")}</p></div>`;
+}
+
 export function enrouteView(o, d) {
   const fx = o.navlog.filter((f) => f.winds?.length);
-  if (!fx.length) return transCard(o) + `<div class="card"><div class="lbl">${t("Wind by flight level")}</div>
+  if (!fx.length) return transCard(o) + turbCard(o) + `<div class="card"><div class="lbl">${t("Wind by flight level")}</div>
     <p class="dim">${t("This flight plan has no winds by level. In SimBrief, turn on the detailed navlog and plan again.")}</p>${planWinds(o)}</div>`;
   // the levels: every level SimBrief gives from 10,000 ft up, highest first
   const alts = [...new Set(fx.flatMap((f) => f.winds.map((w) => w.alt)))].filter((a) => a >= 10000).sort((a, b) => b - a);
@@ -52,7 +63,7 @@ export function enrouteView(o, d) {
   };
   const rows = alts.map((a) => `<tr class="${a === cruise ? "cruise" : ""}"><td class="er-fl"><b>${fl(a)}</b>${a === cruise ? `<small>${t("planned")}</small>` : ""}</td>
     <td class="er-avg ${avg[a] == null ? "" : avg[a] >= 0 ? "ok" : "warn"}">${avg[a] == null ? "—" : (avg[a] > 0 ? "+" : "") + avg[a] + " kt"}${a === best ? `<small>${avg[a] >= 0 ? t("most tailwind") : t("least headwind")}</small>` : ""}</td>${cols.map((f) => cell(f, a)).join("")}</tr>`).join("");
-  return transCard(o) + `<div class="card er-wind"><div class="er-head"><div class="lbl">${t("Wind by flight level")}</div>
+  return transCard(o) + turbCard(o) + `<div class="card er-wind"><div class="er-head"><div class="lbl">${t("Wind by flight level")}</div>
       <span class="dim">${t("Ø component along the route")}${o.avgWind != null ? ` · ${t("plan")} ${(o.avgWind > 0 ? "+" : "") + o.avgWind} kt` : ""}${o.navlog.find((f) => f.tropo)?.tropo ? ` · ${t("Tropopause")} ${fl(o.navlog.find((f) => f.tropo).tropo)}` : ""}</span></div>
     <div class="er-scroll"><table class="t er-t"><thead><tr><th>${t("Level")}</th><th>Ø</th>${cols.map((f) => `<th class="${f.ident === nextId ? "nx" : ""}">${esc(f.ident)}<small>${nf(Math.round(f.cumNm))} NM</small></th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>
     <p class="dim er-note">${t("Wind direction/speed in kt and temperature from SimBrief. + tailwind, − headwind. The framed cell is the planned level at that point.")}</p></div>`;

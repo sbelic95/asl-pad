@@ -931,3 +931,14 @@ body.framed #crewcard:not([hidden]) { position: absolute; left: calc((100vw - va
 .er-c b { font-weight: 600; } .er-c.plan { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
 .offnow { display: flex; gap: 12px; align-items: center; justify-content: space-between; margin-top: 12px; font-size: 13px; }
 @media (max-width: 760px) { .er-trs { grid-template-columns: 1fr; } }
+
+/* ---------- 2.9: turbulence and seatbelt signs ---------- */
+.turb-leg { position: absolute; left: 14px; bottom: 202px; z-index: 500; display: flex; flex-direction: column; gap: 4px; padding: 9px 12px; border-radius: 12px; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid var(--line2); font-size: 12px; max-width: 260px; }
+.turb-leg b { font: 700 11px var(--f-cond); letter-spacing: .1em; text-transform: uppercase; }
+.turb-leg span { display: flex; align-items: center; gap: 7px; } .turb-leg i, .tb-row > i { width: 14px; height: 6px; border-radius: 3px; flex: none; } .turb-leg small { font-size: 10.5px; }
+.belt-ic span { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #0b1a33; box-shadow: 0 2px 8px rgba(0, 0, 0, .45); border: 2px solid #fff; }
+.belt-ic svg { width: 16px; height: 16px; }
+.tb-row { display: flex; gap: 12px; align-items: center; padding: 9px 0; border-top: 1px solid var(--line); } .tb-row:first-of-type { border-top: 0; }
+.tb-row > i { height: 22px; width: 6px; } .tb-row > div { flex: 1; min-width: 0; } .tb-why { font-size: 12.5px; }
+.tb-belt { font: 700 11px var(--f-cond); letter-spacing: .08em; text-transform: uppercase; padding: 4px 9px; border-radius: 99px; background: rgba(255, 159, 28, .18); color: var(--warn); white-space: nowrap; }
+.tb-belt.off { background: rgba(127, 167, 217, .16); color: var(--dim); }

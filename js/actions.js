@@ -9,6 +9,7 @@ import { unread } from "./hoppie.js";
 import { openReports, duties, checkedIn } from "./crew.js";
 import { slotState } from "./apps/vdgs.js";
 import { realReg } from "./booking.js";
+import { seatbeltNext, TURB_NAME } from "./turb.js";
 
 export function actions(now = Date.now()) {
   const o = S.ofp, out = [];
@@ -50,6 +51,10 @@ export function actions(now = Date.now()) {
     const last = st.checks[st.checks.length - 1];
     if (!last || now - last.t > 60 * 60e3) out.push({ id: "fuel", lv: "attn", ic: "fuel", title: t("Fuel check due"), text: last ? t("Last check {t} ago at {fix}", { t: dur(now - last.t), fix: last.fix }) : t("No fuel check on this flight yet."), app: "fly", tab: "fuel" });
   }
+  // seatbelt signs: an area with likely turbulence or a SIGMET ahead (estimate, js/turb.js)
+  const sb = seatbeltNext(o, d, now);
+  if (sb) out.push({ id: "seatbelt", lv: sb.lvl >= 2 ? "attn" : "info", ic: "warn", title: sb.inside ? t("Seatbelt signs on until {fix}", { fix: sb.toFix }) : t("Seatbelt signs on in about {n} min", { n: sb.min }),
+    text: `${t(TURB_NAME[sb.lvl])} · ${sb.fromFix} → ${sb.toFix}${sb.why.length ? " · " + sb.why[0] : ""}`, app: "fly", tab: "enroute" });
   if (d.fs.expLdg != null && st.checks.length && d.fs.expLdg < d.fs.minLdg) out.push({ id: "minfuel", lv: "red", ic: "fuel", title: t("Landing fuel below minimum"), text: t("Expected {a} · minimum {b}", { a: fmtW(d.fs.expLdg, o), b: fmtW(d.fs.minLdg, o) }), app: "fly", tab: "fuel" });
   // arrival: stand, ATIS
   if (st.takeoff && !st.onBlock) {

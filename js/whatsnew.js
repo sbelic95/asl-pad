@@ -7,6 +7,13 @@ import { esc } from "./util.js";
 import { APP_ICONS } from "./icons.js";
 
 export const releases = () => [
+  { v: "2.9.0", date: "2026-11-30", groups: [
+    { icon: "fly", name: "ASL Fly", items: [
+      t("Map: where turbulence is likely and the seatbelt signs should be on – coloured on the route, with a seatbelt mark and the reason"),
+      t("From SimBrief's winds by level (wind shear, jet stream) and the SIGMETs on the route; also in the vertical profile"),
+      t("Enroute: list of the areas with fixes and times, and a To do card a few minutes before"),
+    ] },
+  ] },
   { v: "2.8.0", date: "2026-11-30", groups: [
     { icon: "clock", name: "Lock screen", items: [
       t("A tall, narrow clock with the weather, sunrise and sunset where you are and your next duty"),

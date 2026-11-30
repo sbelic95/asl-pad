@@ -73,7 +73,7 @@ export function demoSimbrief(ground) {
       ground_height: i < 13 ? 1200 : 0, time_total: Math.round(t), fuel_plan_onboard: Math.round(fob), fuel_min_onboard: Math.round(fob - 1700),
       true_airspeed: climb || desc ? 380 : 480, groundspeed: gs, mach: 0.82,
       // winds by level like SimBrief's detailed navlog (test data of the demo flight)
-      wind_data: { level: [0, 5000, 10000, 14000, 18000, 24000, 30000, 34000, 39000, 45000].map((a) => ({ altitude: String(a), wind_dir: String((250 + (i % 7) * 5 + a / 1000) % 360), wind_spd: String(Math.round(8 + a / 1000 * (1.2 + (i % 4) * 0.25))), oat: String(Math.round(15 - a / 500)) })) } });
+      wind_data: { level: [0, 5000, 10000, 14000, 18000, 24000, 30000, 34000, 39000, 45000].map((a) => ({ altitude: String(a), wind_dir: String((250 + (i % 7) * 5 + a / 1000) % 360), wind_spd: String(Math.round(8 + a / 1000 * (1.2 + (i % 4) * 0.25) + (i >= 8 && i <= 11 && a >= 30000 && a <= 39000 ? (a - 26000) / 1000 * 9 : 0))), oat: String(Math.round(15 - a / 500)) })) } });
   }
   const ete = Math.round(t);
   const apt = (k, extra = {}) => ({ icao_code: k, iata_code: APT[k].iata, name: APT[k].name, pos_lat: APT[k].pos[0], pos_long: APT[k].pos[1], elevation: APT[k].elev, timezone: APT[k].tz, ...extra });
