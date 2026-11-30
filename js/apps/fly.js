@@ -12,9 +12,10 @@ import { perfView, runwaysView, sel as perfSel } from "./perf.js";
 import { routeSigmetsHtml } from "../sigmet.js";
 import { radioView, radioStrip, radioClick } from "./radio.js";
 import { vdgsView, vdgsMini, vdgsTick, tobtClick } from "./vdgs.js";
+import { enrouteView } from "./enroute.js";
 
 export const name = "ASL Fly";
-export const tabs = [["overview", "Overview"], ["vdgs", "VDGS"], ["radio", "Radio & ACARS"], ["times", "Times"], ["plan", "Flight plan"], ["map", "Map"], ["wx", "Weather"], ["fuel", "Fuel"], ["perf", "Performance"], ["rwy", "Runways"]];
+export const tabs = [["overview", "Overview"], ["vdgs", "VDGS"], ["radio", "Radio & ACARS"], ["times", "Times"], ["plan", "Flight plan"], ["enroute", "Enroute"], ["map", "Map"], ["wx", "Weather"], ["fuel", "Fuel"], ["perf", "Performance"], ["rwy", "Runways"]];
 
 let C = null, lastTab = "";
 export function render(body, ctx) {
@@ -46,6 +47,7 @@ function onClick(e) {
   if (C.tab === "radio" && b.dataset.do !== "settings" && b.dataset.do !== "tab") { radioClick(e, C); return; }
   if (b.dataset.do === "tobt") { tobtClick(b, C); return; }
   if (b.dataset.do === "check") fuelCheck();
+  if (b.dataset.do === "offnow" && S.st && !S.st.offBlock) { S.st.offBlock = Date.now(); saveFlight(S.ofp, S.st); emit(); C.toast({ lv: "ok", ic: "clock", title: t("Off block {t}", { t: hhmmz(S.st.offBlock) }), text: S.ofp.iataNo || S.ofp.callsign }); }
   if (b.dataset.do === "settings") C.open("settings");
   if (b.dataset.do === "tab") C.setTab(b.dataset.tab);
   if (b.dataset.do === "rwy") { perfSel[b.dataset.side] = b.dataset.id; C.setTab("perf"); }
@@ -148,6 +150,7 @@ function fuelBar(o, d, legend) {
 const VIEW = {
   perf: (o) => perfView(o),
   rwy: (o) => runwaysView(o),
+  enroute: (o, d) => enrouteView(o, d),
   vdgs: (o, d, now) => vdgsView(o, d, now),
   radio: (o, d, now) => radioView(o, d, now),
   overview(o, d, now) {
@@ -188,7 +191,7 @@ const VIEW = {
     const blockAct = st.onBlock && st.offBlock ? st.onBlock - st.offBlock : null, airAct = st.landing && st.takeoff ? st.landing - st.takeoff : null;
     return `<div class="card"><table class="t"><thead><tr><th></th><th>${t("Plan")}</th><th>${t("Estimated")}</th><th>${t("Actual")}</th><th>${t("Diff")}</th><th>${t("Local")}</th></tr></thead><tbody>
         ${row(t("Off block") + " · OUT", T.out, T.out, st.offBlock, tzD)}${row(t("Take-off") + " · OFF", T.off, e.off, st.takeoff, tzD)}
-        ${row(t("Landing") + " · ON", T.on, e.on, st.landing, tzA)}${row(t("On block") + " · IN", T.in, e.in, st.onBlock, tzA)}</tbody></table></div>
+        ${row(t("Landing") + " · ON", T.on, e.on, st.landing, tzA)}${row(t("On block") + " · IN", T.in, e.in, st.onBlock, tzA)}</tbody></table>${!st.offBlock && !st.takeoff && T.out && now > T.out - 30 * 60e3 ? `<div class="offnow"><span class="dim">${t("Not on VATSIM or the pad missed it? Set your off-block time by hand.")}</span><button class="btn pri small" data-do="offnow">${t("Off block now")}</button></div>` : ""}</div>
       <div class="card">${kv([
         [t("Block time"), dur(T.block ? T.block * 1000 : T.in - T.out), blockAct ? t("actual {t}", { t: dur(blockAct) }) : t("plan")],
         [t("Flight time"), dur((T.ete || 0) * 1000), airAct ? t("actual {t}", { t: dur(airAct) }) : t("plan")],

@@ -7,6 +7,24 @@ import { esc } from "./util.js";
 import { APP_ICONS } from "./icons.js";
 
 export const releases = () => [
+  { v: "2.8.0", date: "2026-11-30", groups: [
+    { icon: "clock", name: "Lock screen", items: [
+      t("A tall, narrow clock with the weather, sunrise and sunset where you are and your next duty"),
+      t("Rings for the battery, VATSIM and the Crew Desk (preflight list and unread messages)"),
+    ] },
+    { icon: "store", name: "Home screen", items: [
+      t("Search: pull down on the apps or tap Search – flights of the timetable, airports, aircraft, apps and airlines, even as “asl”"),
+      t("Hold an app to arrange the home screen: drag it to another place or onto a page dot, with Undo and Redo"),
+    ] },
+    { icon: "ops", name: "ASL Ops", items: [
+      t("Crew Desk: swipe a message right to mark it read or unread, left to delete it"),
+      t("Reminder when the off-block time is missing, and “Off block now” in ASL Fly → Times"),
+    ] },
+    { icon: "fly", name: "ASL Fly", items: [
+      t("New Enroute tab: the wind by flight level along the route, with the average component per level"),
+      t("Transition altitude and level at departure and destination from the SimBrief flight plan"),
+    ] },
+  ] },
   { v: "2.7.1", date: "2026-11-27", groups: [
     { icon: "ops", name: "ASL Ops", items: [
       t("Only real aircraft: registrations come only from the fleet of Air Serbia Virtual – in booking, SimBrief, the logbook and SimBrief airframes"),

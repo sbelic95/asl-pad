@@ -30,6 +30,9 @@ export function actions(now = Date.now()) {
   if (!st.offBlock) {
     if (!settings.demo && !S.pilot && !S.prefile && o.times.out && o.times.out - now < 90 * 60e3)
       out.push({ id: "prefile", lv: "info", ic: "plane", title: t("File your flight plan"), text: t("No VATSIM flight plan for {cs} yet.", { cs: o.callsign }), app: "ops", link: o.prefile });
+    // reminder: the off-block time is missing (the pad sees it only on VATSIM) – 15 min after the STD
+    if (o.times.out && now > o.times.out + 15 * 60e3 && now < o.times.out + 6 * 36e5 && !st.takeoff)
+      out.push({ id: "offblock", lv: "attn", ic: "clock", title: t("Off-block time missing"), text: S.pilot ? t("Still at the gate {m} min after the STD. Set the off-block time if you have pushed back.", { m: Math.round((now - o.times.out) / 6e4) }) : t("Not on VATSIM, so the pad cannot see your pushback. Set the off-block time in Times."), app: "fly", tab: "times" });
     const ss = slotState(now);
     if (ss.k === "tobt" && o.times.out && o.times.out - now < 3 * 36e5) out.push({ id: "tobt", lv: "red", ic: "clock", title: t("TOBT required"), text: t("{apt} sequences departures by TOBT. Set your TOBT in the VATSIM VDGS.", { apt: o.dep.icao }), app: "fly", tab: "vdgs" });
     const c = S.cdm;
