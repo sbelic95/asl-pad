@@ -5,11 +5,12 @@ import { esc, hhmmz, greatCircle, store, distNm, bearing, dur } from "../util.js
 import { activeSigmets, hazardOf, levels } from "../sigmet.js";
 import { fmtW } from "../units.js";
 import { tocTod, planAt, project } from "../flight.js";
+import { turbAreas, TURB_COL, TURB_NAME } from "../turb.js";
 
 const L = window.L;
 let M = null;
-const pref = { follow: true, labels: true, rings: false, sigmet: true, ...store.get("asl.map", {}) };
-const savePref = () => store.set("asl.map", { follow: pref.follow, labels: pref.labels, rings: pref.rings, sigmet: pref.sigmet });
+const pref = { follow: true, labels: true, rings: false, sigmet: true, turb: true, ...store.get("asl.map", {}) };
+const savePref = () => store.set("asl.map", { follow: pref.follow, labels: pref.labels, rings: pref.rings, sigmet: pref.sigmet, turb: pref.turb });
 const RINGS = [25, 50, 100, 200]; // NM
 
 window.addEventListener("resize", () => M?.map.invalidateSize());
@@ -76,9 +77,9 @@ function build(body, o, key) {
   dropMap();
   body.innerHTML = `<div class="mapbox"></div>
     <div class="map-ctrl"><div class="grp"><button data-m="follow">${t("FOLLOW")}</button><button data-m="route">${t("ROUTE")}</button></div>
-      <div class="grp"><button data-m="labels">${t("LABELS")}</button><button data-m="sigmet">SIGMET</button></div>
+      <div class="grp"><button data-m="labels">${t("LABELS")}</button><button data-m="sigmet">SIGMET</button><button data-m="turb">${t("TURB")}</button></div>
       <div class="grp"><button data-m="measure">${t("MEASURE")}</button><button data-m="rings">${t("RINGS")}</button></div></div>
-    <div class="measure-info" hidden></div>
+    <div class="measure-info" hidden></div><div class="turb-leg" hidden></div>
     <div class="fixpop" hidden></div><div class="profile"></div>`;
   const el = body.querySelector(".mapbox");
   const map = L.map(el, { zoomControl: false, attributionControl: true, worldCopyJump: false, minZoom: 2, zoomSnap: 0.5 });
@@ -112,12 +113,13 @@ function build(body, o, key) {
 
   const ac = L.marker(fixPts[0], { icon: L.divIcon({ className: "ac-ic", html: planeSvg(0), iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 1000 });
   // tools: measure, range rings, direct to, SIGMETs
-  const tools = L.layerGroup().addTo(map), rings = L.layerGroup(), dct = L.layerGroup().addTo(map), sig = L.layerGroup();
+  const tools = L.layerGroup().addTo(map), rings = L.layerGroup(), dct = L.layerGroup().addTo(map), sig = L.layerGroup(), turb = L.layerGroup();
   M = { key, el, body, map, route, flown, labels, ac, fixPts, line, ref, acOn: false, sel: null, prof: { n: -1, pts: [] },
-    tools, rings, dct, sig, measure: false, mpts: [], dctTo: null, sigKey: "" };
+    tools, rings, dct, sig, turb, measure: false, mpts: [], dctTo: null, sigKey: "", turbKey: "" };
   map.on("click", (e) => { if (M.measure) measureAt(e.latlng); });
   if (pref.rings) rings.addTo(map);
   if (pref.sigmet) sig.addTo(map);
+  if (pref.turb) turb.addTo(map);
   map.fitBounds(route.getBounds(), { padding: [40, 40] });
   map.on("dragstart", () => { if (pref.follow) { pref.follow = false; savePref(); ctrlState(); } });
   body.querySelector(".map-ctrl").addEventListener("click", (e) => {
@@ -126,6 +128,7 @@ function build(body, o, key) {
     if (b.dataset.m === "route") { pref.follow = false; savePref(); map.fitBounds(route.getBounds(), { padding: [40, 40] }); }
     if (b.dataset.m === "labels") { pref.labels = !pref.labels; savePref(); pref.labels ? labels.addTo(map) : labels.remove(); }
     if (b.dataset.m === "sigmet") { pref.sigmet = !pref.sigmet; savePref(); pref.sigmet ? M.sig.addTo(map) : M.sig.remove(); }
+    if (b.dataset.m === "turb") { pref.turb = !pref.turb; savePref(); pref.turb ? M.turb.addTo(map) : M.turb.remove(); drawTurb(); }
     if (b.dataset.m === "rings") { pref.rings = !pref.rings; savePref(); pref.rings ? M.rings.addTo(map) : M.rings.remove(); drawRings(); }
     if (b.dataset.m === "measure") { M.measure = !M.measure; M.mpts = []; M.tools.clearLayers(); measureInfo(); el.classList.toggle("measuring", M.measure); }
     ctrlState();
@@ -143,6 +146,7 @@ function ctrlState() {
   M.body.querySelector('[data-m="labels"]').classList.toggle("on", pref.labels);
   M.body.querySelector('[data-m="sigmet"]').classList.toggle("on", pref.sigmet);
   M.body.querySelector('[data-m="rings"]').classList.toggle("on", pref.rings);
+  M.body.querySelector('[data-m="turb"]').classList.toggle("on", pref.turb);
   M.body.querySelector('[data-m="measure"]').classList.toggle("on", M.measure);
 }
 
@@ -209,6 +213,31 @@ function drawSigmets() {
   }
 }
 
+// ---------- turbulence and seatbelt signs along the route (js/turb.js): coloured legs, a seatbelt mark at the start ----------
+const BELT = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="4.5" r="2.2"/><path d="M7 21v-7a5 5 0 0 1 10 0v7"/><path d="M6.5 13.5l11 4"/><rect x="10.3" y="14.3" width="3.4" height="2.6" rx=".6" fill="currentColor"/></svg>`;
+function drawTurb() {
+  const o = S.ofp; if (!M || !o) return;
+  const areas = turbAreas(o), k = JSON.stringify(areas.map((a) => [a.lvl, a.from, a.to])) + (S.sigmets?.length || 0);
+  const leg = M.body.querySelector(".turb-leg");
+  if (leg) {
+    leg.hidden = !pref.turb;
+    const lv = [...new Set(areas.map((a) => a.lvl))].sort((a, b) => b - a);
+    leg.innerHTML = `<b>${t("Seatbelt signs")}</b>${lv.length ? lv.map((l) => `<span><i style="background:${TURB_COL[l]}"></i>${esc(t(TURB_NAME[l]))}</span>`).join("") : `<span class="dim">${t("No turbulence expected on the route")}</span>`}<small class="dim">${t("Estimate from SimBrief winds and SIGMETs")}</small>`;
+  }
+  if (M.turbKey === k) return;
+  M.turbKey = k; M.turb.clearLayers();
+  const nl = o.navlog, dF = (v) => (v ? hhmmz(v) : "—");
+  for (const a of areas) {
+    const pts = [];
+    for (let i = a.from; i < a.to; i++) for (const p of greatCircle(nl[i].pos, nl[i + 1].pos, 10)) pts.push([p[0], nearLon(p[1], M.ref)]);
+    if (pts.length < 2) continue;
+    const col = TURB_COL[a.lvl];
+    const pop = `<b style="color:${col}">${esc(t(TURB_NAME[a.lvl]))}</b><br>${esc(a.fromFix)} → ${esc(a.toFix)} · ${nf(Math.round(a.nm))} NM${a.at ? ` · ${dF(a.at)}–${dF(a.until)}` : ""}<br><span style="font-size:11.5px">${a.why.map(esc).join("<br>")}</span>${a.lvl >= 1 ? `<div style="margin-top:6px;font-weight:700">${t("Seatbelt signs on")}</div>` : ""}`;
+    L.polyline(pts, { color: col, weight: a.lvl ? 9 : 7, opacity: a.lvl ? 0.55 : 0.35, lineCap: "butt" }).bindPopup(pop).addTo(M.turb);
+    if (a.lvl >= 1) L.marker(pts[0], { icon: L.divIcon({ className: "belt-ic", html: `<span style="background:${col}">${BELT}</span>`, iconSize: [26, 26], iconAnchor: [13, 13] }), zIndexOffset: 500 }).bindPopup(pop).addTo(M.turb);
+  }
+}
+
 function update(o, d) {
   const st = S.st, pl = S.pilot;
   // flown track (ours), then the aircraft
@@ -221,7 +250,7 @@ function update(o, d) {
     else if (pref.follow) M.map.panTo(p, { animate: true, duration: 0.6 });
   } else if (M.acOn) { M.ac.remove(); M.acOn = false; }
   if (M.sel != null) showFix(M.sel);
-  drawRings(); drawDct(); drawSigmets(); measureInfo();
+  drawRings(); drawDct(); drawSigmets(); drawTurb(); measureInfo();
   profile(o, d);
 }
 
@@ -268,11 +297,12 @@ function profile(o, d) {
   const grid = [10000, 20000, 30000, 40000].filter((f) => f < top).map((f) => `<line x1="38" x2="${W - 8}" y1="${Y(f)}" y2="${Y(f)}" stroke="var(--line)"/><text x="0" y="${Y(f) + 3}" fill="var(--faint)" font-size="10" font-family="var(--f-num)">FL${f / 100}</text>`).join("");
   const stepNm = total > 2500 ? 500 : total > 1000 ? 250 : total > 400 ? 100 : 50;
   const xt = []; for (let n = stepNm; n < total; n += stepNm) xt.push(`<text x="${X(n)}" y="${H}" fill="var(--faint)" font-size="10" text-anchor="middle" font-family="var(--f-num)">${n}</text>`);
+  const bands = pref.turb ? turbAreas(o).filter((a) => a.lvl >= 1).map((a) => `<rect x="${X(a.nmFrom).toFixed(1)}" y="4" width="${Math.max(2, X(a.nmFrom + a.nm) - X(a.nmFrom)).toFixed(1)}" height="${H - 16}" fill="${TURB_COL[a.lvl]}" opacity=".16"/>`).join("") : "";
   const pl = S.pilot, air = st.takeoff && !st.landing;
   const ac = air && pl ? `<circle cx="${X(d.along)}" cy="${Y(pl.altitude)}" r="5.5" fill="#fff" stroke="var(--accent)" stroke-width="3"/><text x="${X(d.along) + 9}" y="${Y(pl.altitude) - 8}" fill="var(--fg)" font-size="11" font-weight="700" font-family="var(--f-num)">${pl.altitude >= 10000 ? "FL" + Math.round(pl.altitude / 100) : nf(pl.altitude) + " ft"}</text>` : "";
   box.innerHTML = `<div class="pf-h"><span>${t("Vertical profile")}</span><span style="flex:1"></span>${air && d.next ? `<span>${t("Next fix")} <b>${esc(d.next.ident)}</b> ${nf(d.nextIn)} NM · ${hhmmz(d.nextEta)}</span>` : ""}
       <span><b>${nf(d.toGo)}</b> NM ${t("to go")}</span>${d.est?.on ? `<span>ETA <b>${hhmmz(d.est.on)}</b></span>` : ""}</div>
-    <svg width="${W}" height="${H + 6}" viewBox="0 0 ${W} ${H + 6}">${grid}
+    <svg width="${W}" height="${H + 6}" viewBox="0 0 ${W} ${H + 6}">${bands}${grid}
     <polygon points="${terr}" fill="rgba(140,110,70,.35)" stroke="rgba(190,150,90,.6)" stroke-width="1"/>
     ${vline(toc, "TOC")}${vline(tod, "TOD")}
     <polyline points="${plan}" fill="none" stroke="var(--route)" stroke-width="2" stroke-dasharray="6 4"/>

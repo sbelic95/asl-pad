@@ -149,6 +149,14 @@ Funktionen wie im LH-Virtual-Pad (padOS 27 Beta 2), in eigenem Stil und mit eige
 - **ASL Fly → Enroute** (`js/apps/enroute.js`): Übergangshöhe und -fläche aus dem OFP (`trans_alt`, `trans_level`), Wind je Flugfläche aus dem
   detaillierten Navlog (`wind_data.level` je Fix) mit mittlerer Komponente entlang der Strecke.
 
+## Turbulenz und Anschnallzeichen (2.9)
+
+`js/turb.js` schätzt aus dem OFP, wo die Anschnallzeichen an sein sollten: SIGMETs (TURB, TS, MTW, TC) auf der Route und in der
+geplanten Höhe, Klarluftturbulenz aus SimBriefs Winden je Flugfläche (vertikale Windscherung ≥ 3 / ≥ 5 kt pro 1000 ft, Windänderung
+entlang der Route ≥ 20 / ≥ 40 kt auf 150 NM, Jetstream ≥ 100 kt nahe der Tropopause) und Steig-/Sinkflug unter FL100. Anzeige: Karte
+(Schalter TURB, farbige Strecke, Gurt-Symbol, Legende, Bänder im Vertikalprofil), ASL Fly → Enroute (Liste) und To do (bis 20 min vorher).
+Eine Schätzung – keine eigene Vorhersage.
+
 ## Server (2.0, vorbereitet)
 
 `server/` enthält einen Cloudflare Worker für die Synchronisierung zwischen Geräten (Logbuch, Kalender, Wecker, Check-ins),
