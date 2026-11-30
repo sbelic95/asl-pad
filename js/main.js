@@ -5,7 +5,8 @@ import { S, settings, saveSettings, setTestDemo, onChange, wxOf, startPolling, r
 import { t, setLang, getLang, dateLong } from "./i18n.js";
 import { APP_ICONS, I } from "./icons.js";
 import { renderLock, noteHtml } from "./lock.js";
-import { renderHome, HOME_APPS, openNotice, homePage, installed } from "./home.js";
+import { renderHome, HOME_APPS, openNotice, homePage, installed, homeEditing, homeEdit, homeGestures, removeApp } from "./home.js";
+import { initSearch, openSearch, closeSearch } from "./search.js";
 import { loadAirports, cityOf, tzOf } from "./tz.js";
 import { applyWall, autoSky } from "./wall.js";
 import { career, careerHtml, promoted } from "./career.js";
@@ -147,7 +148,7 @@ export function goHome() {
   ui.view = "home"; ui.app = null;
   renderHome($("home")); renderStatus();
 }
-function lockPad() { hideSwitcher(); hideDc(true); ui.view = "lock"; renderLock($("lock")); $("lock").classList.remove("gone"); renderStatus(); }
+function lockPad() { if (homeEditing()) homeEdit("done"); closeSearch(); hideSwitcher(); hideDc(true); ui.view = "lock"; renderLock($("lock")); $("lock").classList.remove("gone"); renderStatus(); }
 function unlock() { reallyUnlock(); } // no PIN: a swipe opens the pad
 function reallyUnlock() { $("lock").classList.add("gone"); if (ui.app) { ui.view = "app"; renderApp(ui.app); } else goHome(); renderStatus(); whatsNewOnce(); }
 
@@ -226,7 +227,9 @@ $("homebar").addEventListener("click", () => {
 });
 document.addEventListener("keydown", (e) => {
   if (e.target.closest?.("input,select,textarea") || document.querySelector(".sheet,.ask")) return;
-  if (e.key === "Escape") { if (dcOpen()) return; if (ui.switcher) hideSwitcher(); else if (ui.view === "app") goHome(); }
+  if (e.key === "Escape") { if (dcOpen()) return; if (homeEditing()) { homeEdit("done"); renderHome($("home")); return; } if (ui.switcher) hideSwitcher(); else if (ui.view === "app") goHome(); }
+  if ((e.key === "k" && (e.metaKey || e.ctrlKey)) && ui.view === "home") { e.preventDefault(); openSearch(); }
+  if ((e.key === "z" || e.key === "Z") && (e.metaKey || e.ctrlKey) && homeEditing()) { e.preventDefault(); homeEdit(e.shiftKey ? "redo" : "undo"); renderHome($("home")); }
   if (e.key === "Tab" && e.altKey) { e.preventDefault(); showSwitcher(); }
 });
 
@@ -242,6 +245,10 @@ $("lock").addEventListener("pointerup", (e) => {
 });
 $("home").addEventListener("click", (e) => {
   const pg = e.target.closest("[data-page]"); if (pg) { homePage(+pg.dataset.page); renderHome($("home")); return; }
+  if (e.target.closest("[data-search]")) { openSearch(); return; }
+  const ed = e.target.closest("[data-ed]"); if (ed) { homeEdit(ed.dataset.ed); renderHome($("home")); return; }
+  const del = e.target.closest("[data-del]"); if (del) { removeApp(del.dataset.del); renderHome($("home")); return; }
+  if (homeEditing()) { if (!e.target.closest(".hm-apps")) { homeEdit("done"); renderHome($("home")); } return; } // editing: apps do not open
   const a = e.target.closest("[data-app]"); if (a) { openApp(a.dataset.app); return; }
   const n = e.target.closest("[data-notice]"); if (n) { openNotice(n.dataset.notice); renderHome($("home")); return; }
   if (bookingClick(e)) { renderHome($("home")); return; }
@@ -250,8 +257,13 @@ $("home").addEventListener("click", (e) => {
 
 // swipe the app grid sideways to turn the page
 let hmX = null;
-$("home").addEventListener("pointerdown", (e) => { hmX = e.target.closest(".hm-pages") ? [e.clientX, e.clientY] : null; });
-$("home").addEventListener("pointerup", (e) => { if (!hmX) return; const dx = e.clientX - hmX[0], dy = e.clientY - hmX[1]; hmX = null; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { homePage(dx < 0 ? 1 : -1, true); renderHome($("home")); } });
+$("home").addEventListener("pointerdown", (e) => { hmX = e.target.closest(".hm-pages") && !homeEditing() ? [e.clientX, e.clientY] : null; });
+$("home").addEventListener("pointerup", (e) => {
+  if (!hmX) return; const dx = e.clientX - hmX[0], dy = e.clientY - hmX[1]; hmX = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { homePage(dx < 0 ? 1 : -1, true); renderHome($("home")); }
+  else if (dy > 80 && dy > Math.abs(dx) * 1.5) openSearch(); // pull down on the apps: search
+});
+homeGestures($("home"), () => renderHome($("home")));
 
 // ---------- auto-lock, like an iPad ----------
 ["pointerdown", "keydown", "wheel"].forEach((ev) => document.addEventListener(ev, () => { ui.lastInput = Date.now(); }, { passive: true }));
@@ -322,6 +334,7 @@ renderDisclaimer(); onChange(renderDisclaimer);
 loadAirports().then(() => renderAll());
 renderLock($("lock")); renderHome($("home")); renderStatus();
 N.banner = toast;
+initSearch({ openApp: (id, tab) => { closeSearch(); openApp(id, tab); } });
 initDevice({ goHome, lock: lockPad, applyTheme, renderAll, openApp, changed: settingsChanged, toast });
 applyBright();
 initFrame({ lock: lockPad, unlock, isLocked: () => ui.view === "lock", brighter: (d) => { saveSettings({ bright: Math.min(1, Math.max(0.4, Math.round(((settings.bright ?? 1) + d * 0.1) * 10) / 10)) }); applyBright(); } });

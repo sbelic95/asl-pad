@@ -64,6 +64,7 @@ export function normOfp(d) {
       ident: x.ident || "", name: x.name || "", type: x.type || "", pos: pos(x), airway: x.via_airway || "", stage: x.stage || "",
       sidstar: x.is_sid_star === "1", alt: num(x.altitude_feet), wind: [num(x.wind_dir), num(x.wind_spd)], oat: num(x.oat), isa: num(x.oat_isa_dev),
       tropo: num(x.tropopause_feet), mora: num(x.mora), ground: num(x.ground_height), legNm: num(x.distance) || 0, cumNm: cum,
+      winds: arr(x.wind_data?.level).map((l) => ({ alt: num(l.altitude), dir: num(l.wind_dir), spd: num(l.wind_spd), oat: num(l.oat) })).filter((l) => l.alt != null && l.spd != null),
       t: num(x.time_total), fob: num(x.fuel_plan_onboard), fobMin: num(x.fuel_min_onboard), tas: num(x.true_airspeed), gs: num(x.groundspeed), mach: num(x.mach),
     };
   }).filter((x) => x.pos);

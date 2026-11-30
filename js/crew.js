@@ -82,17 +82,51 @@ export function preflight() {
     [!!(duties().find((d) => d.legs.some((l) => l.dep === o?.dep.icao)) && checkedIn(duties().find((d) => d.legs.some((l) => l.dep === o?.dep.icao)))), t("Checked in"), ""]];
   return { auto, man, done: auto.filter((a) => a[0]).length + PRE.filter(([k]) => man[k]).length, all: auto.length + PRE.length };
 }
+// inbox of the crew desk: notices of the VA, ACARS and the pad's own notifications; read / deleted per message (asl.desk)
+export function inbox(now = Date.now()) {
+  return [
+    ...(S.notices?.notices || []).filter((n) => n.id && (!n.until || n.until >= new Date(now).toISOString().slice(0, 10))).map((n) => ({ id: "n:" + n.id, at: Date.parse(n.date || "") || 0, from: "Air Serbia Virtual", title: loc(n.title), text: loc(n.text) })),
+    ...A.msgs.map((m) => ({ id: "a:" + m.id, at: A.seen.get(m.id) || 0, from: "ACARS · " + m.from, title: m.type.toUpperCase(), text: m.text })),
+    ...notes().slice(0, 20).map((n) => ({ id: "p:" + n.id, at: n.at, from: "ASL Pad", title: n.title, text: n.text })),
+  ].sort((a, b) => b.at - a.at);
+}
+export const deskState = () => ({ read: [], del: [], ...store.get("asl.desk", {}) });
+const saveDesk = (st) => store.set("asl.desk", { read: st.read.slice(-300), del: st.del.slice(-300) });
+export const deskUnread = (now = Date.now()) => { const st = deskState(); return inbox(now).filter((i) => !st.read.includes(i.id) && !st.del.includes(i.id)).length; };
+export function deskMark(id, how) {
+  const st = deskState();
+  if (how === "del") { st.del.push(id); if (!st.read.includes(id)) st.read.push(id); }
+  else if (how === "toggle") st.read = st.read.includes(id) ? st.read.filter((x) => x !== id) : [...st.read, id];
+  else if (how === "allread") st.read = [...new Set([...st.read, ...inbox().map((i) => i.id)])];
+  else if (how === "restore") st.del = [];
+  saveDesk(st);
+}
+// swipe a message sideways: right = read / unread, left = delete (pointer positions relative to the message, the pad may sit in a frame)
+export function deskSwipe(body, done) {
+  let s = null;
+  body.addEventListener("pointerdown", (e) => { const m = e.target.closest(".ed-msg"); s = m ? { m, x: e.clientX, y: e.clientY, dx: 0, on: false } : null; });
+  body.addEventListener("pointermove", (e) => {
+    if (!s) return; const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (!s.on && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy) * 1.4) { s.on = true; s.m.classList.add("swiping"); try { s.m.setPointerCapture(e.pointerId); } catch {} }
+    if (!s.on) return; s.dx = Math.max(-s.m.clientWidth * 0.6, Math.min(s.m.clientWidth * 0.4, dx));
+    s.m.querySelector(".ed-fg").style.transform = `translateX(${s.dx}px)`; s.m.dataset.dir = s.dx > 0 ? "r" : "l";
+  });
+  const end = () => {
+    if (!s) return; const { m, dx, on } = s; s = null; if (!on) return;
+    m.classList.remove("swiping"); const fg = m.querySelector(".ed-fg");
+    if (dx < -90) { fg.style.transform = "translateX(-110%)"; m.classList.add("out"); setTimeout(() => { deskMark(m.dataset.msg, "del"); done(); }, 200); }
+    else { fg.style.transform = ""; if (dx > 70) { deskMark(m.dataset.msg, "toggle"); done(); } }
+  };
+  body.addEventListener("pointerup", end); body.addEventListener("pointercancel", end);
+}
 export function deskView(now) {
   const sub = [["inbox", "Inbox"], ["pre", "Preflight"], ["wx", "Weather"], ["notam", "NOTAM"]];
   const head = `<div class="seg ed-seg">${sub.map(([k, l]) => `<button data-desk="${k}" class="${desk === k ? "on" : ""}">${t(l)}</button>`).join("")}</div>`;
   const o = S.ofp;
   if (desk === "inbox") {
-    const items = [
-      ...(S.notices?.notices || []).filter((n) => n.id && (!n.until || n.until >= new Date(now).toISOString().slice(0, 10))).map((n) => ({ at: Date.parse(n.date || "") || 0, from: "Air Serbia Virtual", title: loc(n.title), text: loc(n.text) })),
-      ...A.msgs.map((m) => ({ at: A.seen.get(m.id) || 0, from: "ACARS · " + m.from, title: m.type.toUpperCase(), text: m.text })),
-      ...notes().slice(0, 20).map((n) => ({ at: n.at, from: "ASL Pad", title: n.title, text: n.text })),
-    ].sort((a, b) => b.at - a.at);
-    return head + `<div class="card ed-inbox">${items.map((i) => `<div class="ed-msg"><div><span class="lbl">${esc(i.from)}</span><b>${esc(i.title || "")}</b><p>${esc(i.text || "")}</p></div><span class="dim num">${!i.at ? "" : now - i.at > 864e5 ? new Date(i.at).toISOString().slice(0, 10) : hhmmz(i.at)}</span></div>`).join("") || `<p class="dim">${t("No messages.")}</p>`}</div>`;
+    const st = deskState(), items = inbox(now), gone = items.filter((i) => st.del.includes(i.id)).length, list = items.filter((i) => !st.del.includes(i.id));
+    return head + `<div class="card ed-inbox"><div class="ed-hint dim">${t("Swipe right: read / unread · swipe left: delete")}</div>${list.map((i) => `<div class="ed-msg${st.read.includes(i.id) ? "" : " new"}" data-msg="${esc(i.id)}"><div class="ed-under"><span class="r">${t("Read")}</span><span class="d">${t("Delete")}</span></div><div class="ed-fg"><i class="ed-dot"></i><div class="ed-tx"><span class="lbl">${esc(i.from)}</span><b>${esc(i.title || "")}</b><p>${esc(i.text || "")}</p></div><span class="dim num">${!i.at ? "" : now - i.at > 864e5 ? new Date(i.at).toISOString().slice(0, 10) : hhmmz(i.at)}</span></div></div>`).join("") || `<p class="dim">${t("No messages.")}</p>`}
+      ${gone ? `<button class="btn small" data-do="deskrestore">${t("Show {n} deleted", { n: gone })}</button>` : ""}${list.some((i) => !st.read.includes(i.id)) ? ` <button class="btn small" data-do="deskallread">${t("Mark all as read")}</button>` : ""}</div>`;
   }
   if (desk === "pre") {
     const p = preflight();

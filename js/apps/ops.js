@@ -7,7 +7,7 @@ import { I } from "../icons.js";
 import { tzOf, cityOf } from "../tz.js";
 import { sheet } from "../sheet.js";
 import { planCard, suggestCard, bookingClick, fleetAll, schedule, daysTxt, openBooking, realReg } from "../booking.js";
-import { rosterView, deskView, reportView, reportInput, sendReport, duties, doCheckIn, setDesk } from "../crew.js";
+import { rosterView, deskView, reportView, reportInput, sendReport, duties, doCheckIn, setDesk, deskSwipe, deskMark } from "../crew.js";
 
 export const name = "ASL Ops";
 export const tabs = [["ops", "Operations"], ["timetable", "Timetable"], ["roster", "Roster"], ["edesk", "Crew Desk"], ["report", "Report"], ["fleet", "Fleet"]];
@@ -27,7 +27,8 @@ const myFleet = () => store.get("asl.fleet", []);
 let C = null;
 export function render(body, ctx) {
   C = ctx;
-  if (!body._ops) { body._ops = true; body.addEventListener("click", onClick); body.addEventListener("change", (e) => { if (e.target.dataset.rp) reportInput(e.target); if (e.target.dataset.tt === "apt") { TT.apt = e.target.value; render(body, C); } }); }
+  if (!body._ops) { body._ops = true; body.addEventListener("click", onClick); deskSwipe(body, () => render(body, C)); body.addEventListener("change", (e) => { if (e.target.dataset.rp) reportInput(e.target); if (e.target.dataset.tt === "apt") { TT.apt = e.target.value; render(body, C); } }); }
+  if (body.querySelector(".ed-msg.swiping")) return; // a message is being swiped
   if (body.contains(document.activeElement) && document.activeElement.matches("input")) return; // typing a report: do not rebuild
   const tab = ctx.tab;
   body.innerHTML = tab === "fleet" ? fleet() : tab === "timetable" ? timetable(ctx.now) : tab === "roster" ? rosterView(ctx.now) : tab === "edesk" ? deskView(ctx.now) : tab === "report" ? reportView(ctx.now) : ops(ctx.now);
@@ -46,6 +47,7 @@ function onClick(e) {
   const dk = e.target.closest("[data-desk]"); if (dk) { setDesk(dk.dataset.desk); render(dk.closest(".app-body"), C); return; }
   const b = e.target.closest("[data-do]"); if (!b) return;
   const body = b.closest(".app-body");
+  if (b.dataset.do === "deskrestore" || b.dataset.do === "deskallread") { deskMark(null, b.dataset.do === "deskrestore" ? "restore" : "allread"); render(body, C); return; }
   if (b.dataset.do === "checkin") { const d = duties().find((x) => x.key === b.dataset.key); if (d) doCheckIn(d); render(body, C); return; }
   if (b.dataset.do === "pre") { const k = "asl.pre." + (S.ofp ? `${S.ofp.callsign}.${S.ofp.dep.icao}.${S.ofp.dest.icao}` : ""), m = store.get(k, {}); m[b.dataset.k] = !m[b.dataset.k]; store.set(k, m); render(body, C); return; }
   if (b.dataset.do === "report") { body.querySelectorAll(`[data-rp="${CSS.escape(b.dataset.id)}"]`).forEach(reportInput); sendReport(b.dataset.id); render(body, C); return; }
@@ -149,6 +151,8 @@ function fleet() {
 
 // ---------- timetable: the VA schedule, departures and arrivals of an airport on a day ----------
 const TT = { apt: "LYBE", day: null, dir: "dep" };
+// open the timetable at an airport (from the search)
+export function showTimetable(apt, dir = "dep", day = null) { TT.apt = apt; TT.dir = dir; TT.day = day; }
 function timetable(now) {
   const list = schedule(); if (!list.length) return `<div class="card dim">${t("Loading the route network…")}</div>`;
   const wdNow = ((new Date(now).getUTCDay() + 6) % 7) + 1, wd = TT.day || wdNow;

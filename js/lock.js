@@ -5,7 +5,10 @@ import { t, dateLong, getLang } from "./i18n.js";
 import { esc, hhmmz, localHM, dur } from "./util.js";
 import { fmtW } from "./units.js";
 import { I } from "./icons.js";
-import { tzOf } from "./tz.js";
+import { tzOf, cityOf, aptDb } from "./tz.js";
+import { sunTimes } from "./sun.js";
+import { SIM } from "./sim.js";
+import { duties, preflight, deskUnread } from "./crew.js";
 
 const LOGO = "https://pics.avs.io/480/160/JU.png"; // Air Serbia logo, loaded at display time (not part of this project)
 
@@ -78,13 +81,58 @@ export function liveHtml(o, d, now) {
 
 export const PHASE = { preflight: "At the gate", taxiout: "Taxi out", climb: "Climb", cruise: "Cruise", descent: "Descent", approach: "Approach", taxiin: "Taxi in", onblock: "On block" };
 
+// battery only where the browser tells it (Chrome, Edge) – never made up
+let BAT = null;
+navigator.getBattery?.().then((b) => { const u = () => { BAT = { l: b.level, c: b.charging }; }; u(); b.addEventListener("levelchange", u); b.addEventListener("chargingchange", u); }).catch(() => {});
+
+// where the pilot is: the departure until take-off, then the destination; without a flight the home base
+function here(o) {
+  if (o) { const a = S.st?.takeoff ? o.dest : o.dep; return { icao: a.icao, city: cityOf(a) || a.icao, pos: a.pos || aptDb(a.icao), tz: tzOf(a) }; }
+  const b = S.routes?.base || "LYBE", db = aptDb(b);
+  return db ? { icao: b, city: db[2] || b, pos: [db[0], db[1]], tz: db[3] } : null;
+}
+function infoLine(o, now) {
+  const h = here(o), bits = [];
+  if (h) {
+    const w = wxOf(h.icao);
+    if (w) bits.push(`<span class="lk-i"><i>${I.wx}</i><b>${esc(h.city)}</b>${w.temp != null ? ` ${w.temp}°` : ""}${w.wspd != null ? ` · ${w.vrb ? "VRB" : String(w.wdir ?? 0).padStart(3, "0")}/${w.wspd}${w.gust ? "G" + w.gust : ""}` : ""}${w.cat ? ` <span class="cat ${w.cat}">${w.cat}</span>` : ""}</span>`);
+    const pos = Array.isArray(h.pos) ? h.pos : null;
+    if (pos) {
+      const s = sunTimes(pos[0], pos[1], now);
+      bits.push(s.polar ? `<span class="lk-i"><i>${I.sun}</i>${s.polar === "day" ? t("Sun all day") : t("No sunrise today")}</span>`
+        : `<span class="lk-i" title="${esc(h.icao)}"><i>${I.sun}</i>↑ ${localHM(s.rise, h.tz)} · ↓ ${localHM(s.set, h.tz)}${w ? "" : ` <span class="dim">${esc(h.icao)}</span>`}</span>`);
+    }
+  }
+  const d = duties().find((x) => x.end > now);
+  if (d) bits.push(`<span class="lk-i" data-open="ops" data-tab="roster"><i>${I.clock}</i>${now >= d.report ? t("On duty until {t}", { t: hhmmz(d.end) }) : t("Next duty {t}", { t: hhmmz(d.report) })} · ${esc(d.legs.map((l) => l.no).join(" · "))}</span>`);
+  return bits.length ? `<div class="lk-info">${bits.join("")}</div>` : "";
+}
+// rings: battery, connection (VATSIM, and the simulator when a bridge is set) and the crew desk (preflight list, unread messages)
+const ring = (pct, inner, label, cls = "", open = "") => {
+  const r = 26, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct ?? 0));
+  return `<div class="lk-ring ${cls}"${open}><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="${r}" class="bg"/><circle cx="32" cy="32" r="${r}" class="fg" stroke-dasharray="${(c * p).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 32 32)"/></svg><b>${inner}</b><span>${esc(label)}</span></div>`;
+};
+function rings() {
+  const out = [];
+  if (BAT) out.push(ring(BAT.l, `${Math.round(BAT.l * 100)}`, BAT.c ? t("Charging") : t("Battery"), BAT.c ? "ok" : BAT.l <= 0.2 ? "low" : ""));
+  const vat = settings.demo || !!S.pilot;
+  out.push(ring(vat ? 1 : 0, vat ? "✓" : "—", "VATSIM", vat ? "ok" : "off"));
+  if (SIM.base) out.push(ring(SIM.ok ? 1 : 0, SIM.ok ? "✓" : "—", t("Simulator"), SIM.ok ? "ok" : "off"));
+  const p = preflight(), u = deskUnread();
+  out.push(ring(p.done / p.all, u ? `<em>${u}</em>` : `${p.done}/${p.all}`, t("Crew Desk"), p.done === p.all ? "ok" : "", ` data-open="ops" data-tab="edesk"`));
+  return `<div class="lk-rings">${out.join("")}</div>`;
+}
+
 export function renderLock(el, now = Date.now()) {
   const o = S.ofp, d = derived(now);
   const acts = actions(now).slice(0, 4);
+  const parts = new Intl.DateTimeFormat(getLang() === "en" ? "en-GB" : getLang() === "sr" ? "sr-Latn-RS" : "de-DE", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(now);
+  const hh = parts.find((p) => p.type === "hour")?.value || "", mm = parts.find((p) => p.type === "minute")?.value || "";
   el.innerHTML = `
     <div class="lk-left">${flightWidget(o, d, now)}${timesWidget(o, now)}${todayWidget(now)}</div>
     <div class="lk-clock"><div class="lock-ic">${I.lock}</div><div class="lk-date">${esc(dateLong(now))}</div>
-      <div class="lk-time">${new Intl.DateTimeFormat(getLang() === "en" ? "en-GB" : getLang() === "sr" ? "sr-Latn-RS" : "de-DE", { hour: "2-digit", minute: "2-digit" }).format(now)}</div>
+      <div class="lk-time" aria-label="${hh}:${mm}"><span>${hh}</span><span>${mm}</span></div>
+      ${infoLine(o, now)}${rings()}
       <div class="lk-brand">${brand()}</div></div>
     <div class="lk-right">${acts.map(noteHtml).join("")}</div>
     ${liveHtml(o, d, now)}

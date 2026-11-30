@@ -142,6 +142,14 @@ VATSIM-VDGS, wenn sie von der vIFF-TOBT abweicht. Funk: Übersichts-Leiste zweig
 `ctaf-us.json` (`stnA` in `js/atc.js`; ohne CTAF die Tower-Frequenz = CTAF bei geschlossenem Tower). Neu bauen:
 `python tools/build-ctaf.py airports.csv airport-frequencies.csv > ctaf-us.json` (OurAirports).
 
+## 2.8 Sperrbildschirm, Suche, Enroute (wie padOS 27 Beta 2, eigener Stil)
+
+Sperrbildschirm mit hoher Uhr, Wetter, Sonne (`js/sun.js`), nächstem Dienst und Ringen (Akku, VATSIM, Crew Desk). Suche `js/search.js`
+(`AIRLINES`: Rufzeichen nur eintragen, wenn sicher – sonst leer lassen). Home-Bearbeiten mit Rückgängig in `js/home.js` (`homeLayout`).
+Crew Desk wischen (`asl.desk`). ASL Fly Reiter `enroute` (`js/apps/enroute.js`): Wind je Fläche aus `wind_data` des OFP, TA/TL aus dem OFP.
+**Nicht übernommen:** Anfangssteigflug („initial climb“) an deutschen Flughäfen – dafür gibt es keine geprüfte offene Quelle; nur mit
+Daten der VA oder aus dem AIP in eigenen Worten nachtragen.
+
 ## Updates
 
 Jede sichtbare Neuerung als neuer Eintrag oben in `js/whatsnew.js` (nur, was das Pad wirklich kann). Das Pad zeigt ihn einmal

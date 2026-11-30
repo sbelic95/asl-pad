@@ -67,7 +67,7 @@ if (chromium) {
   if (shotsAt) fs.mkdirSync(shotsAt, { recursive: true });
   const b = await chromium.launch();
   const runs = [["air", "?demo"], ["ground", "?demo=ground"], ["sr", "?demo&lang=sr"], ["de", "?demo=ground&lang=de"]];
-  const views = [["fly", "overview"], ["fly", "radio"], ["fly", "times"], ["fly", "plan"], ["fly", "map"], ["fly", "wx"], ["fly", "fuel"], ["fly", "perf"], ["fly", "rwy"], ["fly", "vdgs"], ["ops", "ops"], ["ops", "timetable"], ["ops", "roster"], ["ops", "edesk"], ["ops", "report"], ["ops", "fleet"], ["log"], ["downloads", "dl"], ["downloads", "changes"], ["apt", "brief"], ["apt", "stands"], ["cabin", "map"], ["cabin", "dest"], ["cabin", "conn"], ["cabin", "arr"], ["radar"], ["ivao"], ["weather"], ["clock", "world"], ["clock", "alarm"], ["clock", "stop"], ["clock", "timer"], ["calc"], ["calendar", "month"], ["calendar", "list"], ["kneeboard", "notes"], ["kneeboard", "draw"], ["manuals"], ["store"], ["settings"]];
+  const views = [["fly", "overview"], ["fly", "radio"], ["fly", "times"], ["fly", "plan"], ["fly", "map"], ["fly", "wx"], ["fly", "fuel"], ["fly", "perf"], ["fly", "rwy"], ["fly", "vdgs"], ["fly", "enroute"], ["ops", "ops"], ["ops", "timetable"], ["ops", "roster"], ["ops", "edesk"], ["ops", "report"], ["ops", "fleet"], ["log"], ["downloads", "dl"], ["downloads", "changes"], ["apt", "brief"], ["apt", "stands"], ["cabin", "map"], ["cabin", "dest"], ["cabin", "conn"], ["cabin", "arr"], ["radar"], ["ivao"], ["weather"], ["clock", "world"], ["clock", "alarm"], ["clock", "stop"], ["clock", "timer"], ["calc"], ["calendar", "month"], ["calendar", "list"], ["kneeboard", "notes"], ["kneeboard", "draw"], ["manuals"], ["store"], ["settings"]];
   for (const [name, q] of runs) {
     const ctx = await b.newContext({ viewport: { width: 1180, height: 820 }, serviceWorkers: "block" });
     const page = await ctx.newPage(), errs = [];
@@ -90,6 +90,30 @@ if (chromium) {
     const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("asl.settings") || "{}"));
     if (saved.unit !== "lb" || saved.wall !== "dusk") errs.push(`settings clicks not saved: unit ${saved.unit}, wall ${saved.wall}`);
     if (saved.demo) errs.push("demo from the URL was saved");
+    // 2.8: search (airline, flight, airport) and the edit mode of the home screen with undo
+    await page.evaluate(() => window.ASL.goHome()); await page.waitForTimeout(250);
+    await page.click("#home [data-search]"); await page.waitForTimeout(200);
+    await page.fill(".srch input", "asl"); await page.waitForTimeout(150);
+    if (!(await page.locator(".srch-ans h3", { hasText: "Air Serbia" }).count())) errs.push("search: ASL not answered as Air Serbia");
+    if (shotsAt) await page.screenshot({ path: `${shotsAt}/${name}-search.png` });
+    await page.fill(".srch input", "JU5"); await page.waitForTimeout(150);
+    if (!(await page.locator(".srch-row").count())) errs.push("search: no flights for JU5");
+    await page.fill(".srch input", "EDDF"); await page.waitForTimeout(150);
+    if (!(await page.locator(".srch-ans").count())) errs.push("search: EDDF not answered");
+    await page.keyboard.press("Escape"); await page.waitForTimeout(150);
+    if (await page.locator(".srch").count()) errs.push("search did not close");
+    const first = await page.locator("#home .hm-apps .app-ic").first();
+    const bx = await first.boundingBox();
+    await page.mouse.move(bx.x + 40, bx.y + 40); await page.mouse.down(); await page.waitForTimeout(700);
+    await page.mouse.move(bx.x + 200, bx.y + 40, { steps: 6 }); await page.mouse.move(bx.x + 300, bx.y + 45, { steps: 6 }); await page.mouse.up(); await page.waitForTimeout(250);
+    if (!(await page.locator("#home .hm-apps.editing").count())) errs.push("home: hold did not start the edit mode");
+    if (shotsAt) await page.screenshot({ path: `${shotsAt}/${name}-home-edit.png` });
+    const order1 = await page.locator("#home .hm-apps .app-ic").evaluateAll((l) => l.map((x) => x.dataset.app).join());
+    await page.click('#home [data-ed="undo"]'); await page.waitForTimeout(150);
+    const order2 = await page.locator("#home .hm-apps .app-ic").evaluateAll((l) => l.map((x) => x.dataset.app).join());
+    if (order1 === order2) errs.push("home: drag or undo did not change the order");
+    await page.click('#home [data-ed="done"]'); await page.waitForTimeout(150);
+    await page.evaluate(() => { const s = JSON.parse(localStorage.getItem("asl.settings") || "{}"); delete s.homeLayout; localStorage.setItem("asl.settings", JSON.stringify(s)); });
     // 2.0: home pages, App Store, Control Center, Notification Center
     await page.evaluate(() => window.ASL.goHome()); await page.waitForTimeout(250);
     for (const pg of [1, 2, 0]) { await page.click(`#home [data-page="${pg}"]`); await page.waitForTimeout(150); if (shotsAt && pg) await page.screenshot({ path: `${shotsAt}/${name}-home-${pg}.png` }); }

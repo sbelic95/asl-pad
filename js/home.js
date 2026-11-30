@@ -1,5 +1,5 @@
 // Home screen: widgets on the left, apps and the dock.
-import { S, settings, derived, wxOf } from "./data.js";
+import { S, settings, derived, wxOf, saveSettings } from "./data.js";
 import { career, careerHtml } from "./career.js";
 import { actions } from "./actions.js";
 import { t, LOCALE, loc } from "./i18n.js";
@@ -34,6 +34,74 @@ export const HOME_APPS = [
   { id: "downloads", name: "Downloads", icon: "downloads", g: "tools" }, { id: "store", name: "App Store", icon: "store", g: "tools", core: true },
   { id: "settings", name: "Settings", icon: "settings", g: "tools", core: true },
 ];
+// the pilot's own order of the apps per page (settings.homeLayout); new apps join their default page at the end
+export function appsOf(g) {
+  const L = settings.homeLayout || {}, placed = new Set(Object.values(L).flat());
+  const own = (L[g] || []).map((id) => HOME_APPS.find((a) => a.id === id)).filter(Boolean);
+  return [...own, ...HOME_APPS.filter((a) => a.g === g && !placed.has(a.id))].filter((a) => installed(a.id));
+}
+const layoutNow = () => Object.fromEntries(GROUPS.map(([g]) => [g, appsOf(g).map((a) => a.id)]));
+// ---------- edit mode: hold an app, drag it to another place or onto a page dot; undo and redo ----------
+const ED = { on: false, undo: [], redo: [], drag: null };
+export const homeEditing = () => ED.on;
+const snap = () => ({ layout: settings.homeLayout ? JSON.parse(JSON.stringify(settings.homeLayout)) : null, off: [...(settings.appsOff || [])] });
+function apply(sn) { saveSettings({ homeLayout: sn.layout, appsOff: sn.off }); }
+function change(fn) { ED.undo.push(snap()); ED.redo = []; fn(); }
+export function homeEdit(cmd) {
+  if (cmd === "on") { ED.on = true; ED.undo = []; ED.redo = []; }
+  if (cmd === "done") ED.on = false;
+  if (cmd === "undo" && ED.undo.length) { ED.redo.push(snap()); apply(ED.undo.pop()); }
+  if (cmd === "redo" && ED.redo.length) { ED.undo.push(snap()); apply(ED.redo.pop()); }
+}
+function moveApp(id, g, before) {
+  change(() => {
+    const L = layoutNow(); for (const k in L) L[k] = L[k].filter((x) => x !== id);
+    const list = L[g], i = before ? list.indexOf(before) : -1; list.splice(i < 0 ? list.length : i, 0, id);
+    saveSettings({ homeLayout: L });
+  });
+}
+export function removeApp(id) { const a = HOME_APPS.find((x) => x.id === id); if (!a || a.core) return; change(() => saveSettings({ appsOff: [...new Set([...(settings.appsOff || []), id])] })); }
+// pointer handling of the home screen in edit mode (positions relative to the pad – it may sit in a frame)
+export function homeGestures(el, rerender) {
+  let hold = null, h0 = null;
+  el.addEventListener("pointerdown", (e) => {
+    const ic = e.target.closest(".hm-apps .app-ic"); if (!ic || e.target.closest(".ic-del")) return;
+    const id = ic.dataset.app, x = e.clientX, y = e.clientY;
+    // hold: the edit mode starts and the app can be dragged at once, without lifting the finger
+    const start = () => { hold = null; if (!ED.on) { homeEdit("on"); navigator.vibrate?.(15); rerender(); } ED.drag = { id, x, y, ghost: null }; };
+    if (!ED.on) { hold = setTimeout(start, 550); h0 = [x, y]; return; }
+    ED.drag = { id: ic.dataset.app, x: e.clientX, y: e.clientY, ghost: null };
+  });
+  el.addEventListener("pointermove", (e) => {
+    if (hold && Math.hypot(e.clientX - h0[0], e.clientY - h0[1]) > 10) { clearTimeout(hold); hold = null; }
+    const D = ED.drag; if (!D) return;
+    if (!D.ghost) {
+      if (Math.hypot(e.clientX - D.x, e.clientY - D.y) < 8) return;
+      const src = el.querySelector(`.hm-apps [data-app="${D.id}"]`); if (!src) { ED.drag = null; return; }
+      D.ghost = src.cloneNode(true); D.ghost.classList.add("ic-ghost"); src.classList.add("ic-src"); document.getElementById("pad").appendChild(D.ghost);
+    }
+    const pad = document.getElementById("pad").getBoundingClientRect();
+    D.ghost.style.transform = `translate(${e.clientX - pad.left - 52}px, ${e.clientY - pad.top - 48}px) scale(1.08)`;
+    el.querySelectorAll(".drop-b,.drop-a,.drop-pg").forEach((x) => x.classList.remove("drop-b", "drop-a", "drop-pg"));
+    const tg = document.elementFromPoint(e.clientX, e.clientY);
+    const dot = tg?.closest(".hm-dots [data-page]"), ic = tg?.closest(".hm-apps .app-ic");
+    if (dot) dot.classList.add("drop-pg");
+    else if (ic && ic.dataset.app !== D.id) { const r = ic.getBoundingClientRect(); ic.classList.add(e.clientX < r.left + r.width / 2 ? "drop-b" : "drop-a"); }
+  });
+  const end = (e) => {
+    clearTimeout(hold); hold = null;
+    const D = ED.drag; ED.drag = null; if (!D) return;
+    if (!D.ghost) return; D.ghost.remove();
+    const tg = document.elementFromPoint(e.clientX, e.clientY), dot = tg?.closest(".hm-dots [data-page]"), ic = tg?.closest(".hm-apps .app-ic");
+    if (dot) moveApp(D.id, GROUPS[+dot.dataset.page][0]);
+    else if (ic && ic.dataset.app !== D.id) {
+      const r = ic.getBoundingClientRect(), list = appsOf(GROUPS[page][0]).map((a) => a.id).filter((x) => x !== D.id), i = list.indexOf(ic.dataset.app);
+      moveApp(D.id, GROUPS[page][0], e.clientX < r.left + r.width / 2 ? ic.dataset.app : list[i + 1]);
+    } else if (tg?.closest(".hm-apps")) moveApp(D.id, GROUPS[page][0]);
+    rerender();
+  };
+  el.addEventListener("pointerup", end); el.addEventListener("pointercancel", end);
+}
 export const installed = (id) => { const a = HOME_APPS.find((x) => x.id === id); return !!a && (a.core || !(settings.appsOff || []).includes(id)); };
 const DOCK = ["fly", "ops", "log", "settings"];
 let page = store.get("asl.page", 0);
@@ -43,9 +111,10 @@ function greeting(now) {
   const h = new Date(now).getHours();
   return h < 5 ? t("Good night") : h < 12 ? t("Good morning") : h < 18 ? t("Good afternoon") : t("Good evening");
 }
-const icon = (a, badge) => `<button class="app-ic" data-app="${a.id}"><div class="ico">${badge ? `<span class="badge">${badge}</span>` : ""}${APP_ICONS[a.icon]}</div><span>${esc(t(a.name))}</span></button>`;
+const icon = (a, badge, ed) => `<button class="app-ic" data-app="${a.id}"><div class="ico">${ed && !a.core ? `<span class="ic-del" data-del="${a.id}" aria-label="${t("Remove")}">−</span>` : badge ? `<span class="badge">${badge}</span>` : ""}${APP_ICONS[a.icon]}</div><span>${esc(t(a.name))}</span></button>`;
 
 export function renderHome(el, now = Date.now()) {
+  if (ED.drag?.ghost) return; // an app is being dragged
   const o = S.ofp, d = derived(now);
   const urgent = actions(now).filter((a) => a.lv === "red" || a.lv === "attn");
   const badges = { ops: urgent.filter((a) => a.app === "ops").length, fly: urgent.filter((a) => a.app === "fly").length, mail: installed("mail") ? unreadMail() : 0 };
@@ -56,8 +125,10 @@ export function renderHome(el, now = Date.now()) {
       ${flightWidget(o, d, now)}${timesWidget(o, now)}${todayWidget(now)}${show("wwx") ? weatherWidget() : ""}${show("wcal") ? calendarWidget() : ""}
     </div>
     <div class="hm-main">
-      <div class="hm-pages"><div class="hm-pg-name lbl">${t(GROUPS[page][1])}</div>
-        <div class="hm-apps">${HOME_APPS.filter((a) => a.g === GROUPS[page][0] && installed(a.id)).map((a) => icon(a, badges[a.id])).join("")}</div>
+      <div class="hm-pages"><div class="hm-pg-head"><span class="hm-pg-name lbl">${t(GROUPS[page][1])}</span>
+          ${ED.on ? `<span class="hm-ed"><button class="rbtn" data-ed="undo" ${ED.undo.length ? "" : "disabled"} title="${t("Undo")}">${I.undo}</button><button class="rbtn" data-ed="redo" ${ED.redo.length ? "" : "disabled"} title="${t("Redo")}">${I.redo}</button><button class="btn pri small" data-ed="done">${t("Done")}</button></span>`
+            : `<button class="hm-search" data-search>${I.search}<span>${t("Search")}</span></button>`}</div>
+        <div class="hm-apps${ED.on ? " editing" : ""}">${appsOf(GROUPS[page][0]).map((a) => icon(a, badges[a.id], ED.on)).join("")}</div>
         <div class="hm-dots">${GROUPS.map((g, i) => `<button class="${i === page ? "on" : ""}" data-page="${i}" aria-label="${esc(t(g[1]))}"></button>`).join("")}</div></div>
       <div class="hm-board">${boardOrder().filter(show).map((k) => BOARD[k](o, now, d)).join("")}</div>
     </div>

@@ -71,7 +71,9 @@ export function demoSimbrief(ground) {
       distance: Math.round(leg), altitude_feet: alt, wind_dir: 265 + (i % 5) * 6, wind_spd: climb || desc ? 25 : 40 + (i % 4) * 9,
       oat: alt > 30000 ? -52 - (i % 3) : -10, oat_isa_dev: 1, tropopause_feet: 32100, mora: i < 13 ? 5300 : i > 19 ? 4100 : 0,
       ground_height: i < 13 ? 1200 : 0, time_total: Math.round(t), fuel_plan_onboard: Math.round(fob), fuel_min_onboard: Math.round(fob - 1700),
-      true_airspeed: climb || desc ? 380 : 480, groundspeed: gs, mach: 0.82 });
+      true_airspeed: climb || desc ? 380 : 480, groundspeed: gs, mach: 0.82,
+      // winds by level like SimBrief's detailed navlog (test data of the demo flight)
+      wind_data: { level: [0, 5000, 10000, 14000, 18000, 24000, 30000, 34000, 39000, 45000].map((a) => ({ altitude: String(a), wind_dir: String((250 + (i % 7) * 5 + a / 1000) % 360), wind_spd: String(Math.round(8 + a / 1000 * (1.2 + (i % 4) * 0.25))), oat: String(Math.round(15 - a / 500)) })) } });
   }
   const ete = Math.round(t);
   const apt = (k, extra = {}) => ({ icao_code: k, iata_code: APT[k].iata, name: APT[k].name, pos_lat: APT[k].pos[0], pos_long: APT[k].pos[1], elevation: APT[k].elev, timezone: APT[k].tz, ...extra });
@@ -81,8 +83,8 @@ export function demoSimbrief(ground) {
     general: { icao_airline: "ASL", flight_number: "500", is_etops: "1", costindex: "40", initial_altitude: "35000", stepclimb_string: "FL350 5430N FL370",
       route: "OSTOV1D OSTOV L605 LAGEP Y186 KOPIT UN850 TORNU UL620 NIGIT UL975 GIGTO DCT DOGAL NATC LOMSI N178A RIKAL J581 SCUPP ROBUC3",
       route_distance: String(Math.round(cum)), air_distance: String(Math.round(cum * 1.07)), avg_wind_comp: "-38" },
-    origin: apt("LYBE", { plan_rwy: "30L", trans_alt: 10000 }),
-    destination: apt("KJFK", { plan_rwy: "31R", trans_alt: 18000 }),
+    origin: apt("LYBE", { plan_rwy: "30L", trans_alt: 10000, trans_level: 11000 }),
+    destination: apt("KJFK", { plan_rwy: "31R", trans_alt: 18000, trans_level: 18000 }),
     alternate: apt("KEWR", { plan_rwy: "22L" }),
     etops: { rule: "120", suitable_airport: ["EINN", "BIKF", "CYYT", "LPLA"].map((k) => apt(k)) },
     navlog: { fix: fixes },

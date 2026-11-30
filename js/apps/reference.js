@@ -6,8 +6,8 @@ import { esc, store } from "../util.js";
 export const name = "Reference";
 export const tabs = [["abc", "Alphabet"], ["units", "Converter"], ["codes", "Codes & signals"], ["metar", "METAR"]];
 const o = (en, sr, de) => ({ en, sr, de });
-const ABC = ["Alfa", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform", "Victor", "Whiskey", "X-ray", "Yankee", "Zulu"];
-const NUM = ["Zero", "One", "Two", "Tree", "Four", "Fife", "Six", "Seven", "Eight", "Niner"];
+export const ABC = ["Alfa", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett", "Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform", "Victor", "Whiskey", "X-ray", "Yankee", "Zulu"];
+export const NUM = ["Zero", "One", "Two", "Tree", "Four", "Fife", "Six", "Seven", "Eight", "Niner"];
 // [key, label, factor to the base unit] per group; temperature is handled on its own
 const UNITS = [
   ["alt", o("Altitude", "Visina", "Höhe"), [["ft", "ft", 0.3048], ["m", "m", 1]]],

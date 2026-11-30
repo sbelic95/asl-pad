@@ -135,6 +135,20 @@ python3 tools/import-schedule.py <Ordner mit ASL_Passenger_Schedule_*.csv, ASL_a
 Daraus kommen der Reiter **Timetable** in ASL Ops (Abflüge/Ankünfte je Flughafen und Tag, „Book“ füllt die Buchung aus),
 die Flotte in ASL Ops und die Vorschläge auf dem Home-Bildschirm (echte Flüge der nächsten 30 Stunden ab dort, wo der letzte Flug endete).
 
+## Sperrbildschirm, Suche, Enroute (2.8)
+
+Funktionen wie im LH-Virtual-Pad (padOS 27 Beta 2), in eigenem Stil und mit eigenen Namen:
+- **Sperrbildschirm** (`js/lock.js`): hohe, schmale Uhr; Wetter, Sonnenauf- und -untergang (`js/sun.js`, NOAA-Formel) und nächster Dienst;
+  Ringe für Akku (nur wenn der Browser ihn liefert), VATSIM (und Simulator, wenn eine Bridge eingestellt ist) und Crew Desk.
+- **Suche** (`js/search.js`): Home → „Search“ oder nach unten ziehen, Strg/⌘+K. Airlines (ICAO, IATA, Rufzeichen nur, wo sicher), Flüge aus
+  `va/routes.json`, Flughäfen des Netzes, Flugzeuge aus `va/fleet.json`, Apps, Buchstabieren.
+- **Home bearbeiten** (`js/home.js`): App halten → ziehen (an einen anderen Platz oder auf einen Seitenpunkt), Rückgängig/Wiederholen,
+  „−“ entfernt eine App (wie App Store). Reihenfolge in `settings.homeLayout`. Ordner gibt es keine.
+- **Crew Desk** (`js/crew.js`): nach rechts wischen = gelesen/ungelesen, nach links = löschen (`asl.desk`). Erinnerung „Off-block time missing“
+  und „Off block now“ in ASL Fly → Times.
+- **ASL Fly → Enroute** (`js/apps/enroute.js`): Übergangshöhe und -fläche aus dem OFP (`trans_alt`, `trans_level`), Wind je Flugfläche aus dem
+  detaillierten Navlog (`wind_data.level` je Fix) mit mittlerer Komponente entlang der Strecke.
+
 ## Server (2.0, vorbereitet)
 
 `server/` enthält einen Cloudflare Worker für die Synchronisierung zwischen Geräten (Logbuch, Kalender, Wecker, Check-ins),
