@@ -69,7 +69,14 @@ jobs:
                       print("retry", url, e); time.sleep(10 * (i + 1))
               raise SystemExit("overpass not reachable")
           r6 = lambda v: round(v, 6)
-          for icao, (lat, lon, *size) in AIRPORTS.items():
+          def have(icao):  # airports that already have a file come last: a busy Overpass then hits those, not the new ones
+              try:
+                  urllib.request.urlopen(f"https://raw.githubusercontent.com/{REPO}/ground/ground/{icao}.json", timeout=30).close(); return 1
+              except Exception:
+                  return 0
+          ORDER = sorted(AIRPORTS, key=have)
+          for icao in ORDER:
+              lat, lon, *size = AIRPORTS[icao]
               k = size[0] if size else 1
               s, w, n, e = lat - 0.025 * k, lon - 0.045 * k, lat + 0.025 * k, lon + 0.045 * k
               q = f'[out:json][timeout:90];(way["aeroway"~"^({KINDS})$"]({s},{w},{n},{e});node["aeroway"~"^({KINDS})$"]({s},{w},{n},{e}););out geom;'
