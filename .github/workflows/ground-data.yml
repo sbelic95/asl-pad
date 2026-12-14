@@ -27,7 +27,7 @@ jobs:
         run: |
           set -e
           mkdir -p pub/ground
-          python3 - <<'PY'
+          python3 -u - <<'PY'
           import json, os, time, urllib.parse, urllib.request
           REPO = os.environ["REPO"]
           # ICAO: (lat, lon of the airport reference point[, size]); the box around it is about 5 x 7 km, times size for big airports
@@ -56,8 +56,11 @@ jobs:
           SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
                      "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
           KINDS = "runway|taxiway|taxilane|apron|holding_position|parking_position|stopbar|stand"
+          START = time.time()
           def fetch(q):
               for i in range(8):
+                  if time.time() - START > 25 * 60:  # the job has 40 min: keep last week's files for the rest
+                      break
                   url = SERVERS[i % len(SERVERS)]
                   try:
                       req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(), headers={"User-Agent": "asl-pad-ground-data"})
