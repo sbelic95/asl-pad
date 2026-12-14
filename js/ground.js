@@ -77,7 +77,9 @@ function prepare(g) {
       link(nid, r.n[i], m(q, r.g[i]) * 6, r.ref, "runway");
     }
   }
-  return { ...g, pos, adj, refsAt, runways, extra };
+  // runways without any taxiway link (in OSM e.g. a closed runway at LKPR) are left out: no route can reach them
+  const linked = new Set(runways.filter((r) => extra[r.ref] || r.n.some((id) => (adj.get(id) || []).some((e) => e.kind !== "runway"))).map((r) => r.ref));
+  return { ...g, pos, adj, refsAt, runways: runways.filter((r) => linked.has(r.ref)), extra };
 }
 // the point on the segment a–b closest to p (flat approximation, fine for a few km)
 function closestOnSegment(p, a, b) {
