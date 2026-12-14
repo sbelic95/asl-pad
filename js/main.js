@@ -1,5 +1,5 @@
 // ASL Pad shell: lock screen, home screen, apps, app switcher (double-tap the home bar), status bar.
-import { bookingClick } from "./booking.js";
+import { bookingClick, nextLegNote } from "./booking.js";
 import { $, esc, hhmmz, store } from "./util.js";
 import { S, settings, saveSettings, setTestDemo, onChange, wxOf, startPolling, refreshAll, restart, emit } from "./data.js";
 import { t, setLang, getLang, dateLong } from "./i18n.js";
@@ -40,6 +40,8 @@ import * as Fenix from "./apps/fenix.js";
 import * as Checklist from "./apps/checklist.js";
 import * as Landing from "./apps/landing.js";
 import { startSim, onSim, SIM } from "./sim.js";
+import { startSimLive } from "./simlive.js";
+import { startPush } from "./push.js";
 import { notify, N } from "./notify.js";
 import { startSync } from "./sync.js";
 import { initDevice, faceId, applyBright, hide as hideDc, isOpen as dcOpen } from "./device.js";
@@ -302,7 +304,11 @@ function renderAll() {
   if (ui.view === "lock") renderLock($("lock"), now);
   if (ui.view === "home") renderHome($("home"), now);
   if (ui.view === "app" && ui.app) renderApp(ui.app, now);
-  while (S.events.length) { const ev = S.events.shift(); const n = EVENT_NOTE[ev.e]?.(); if (n && Date.now() - ev.t < 60e3) notify(n); }
+  while (S.events.length) {
+    const ev = S.events.shift(), n = EVENT_NOTE[ev.e]?.(); if (!n || Date.now() - ev.t >= 60e3) continue;
+    notify(n);
+    if (ev.e === "onBlock") { const nx = nextLegNote(); if (nx) notify(nx); } // the next leg of the rotation
+  }
 }
 onChange(() => { if (Date.now() - lastRender > 400) renderAll(); else setTimeout(renderAll, 420); });
 setInterval(() => {
@@ -344,8 +350,8 @@ startPolling();
 News.pollNews(); setInterval(() => News.pollNews(), 15 * 60e3);
 import("./account.js").then((m) => { m.accLoad(true); setInterval(() => m.accLoad(), 5 * 60e3); });
 startAlerts(); applyWake();
-startSim(); onSim(() => { renderStatus(); if (ui.view === "app" && ["turnaround", "fenix"].includes(ui.app)) renderApp(ui.app); });
-startSync();
+startSim(); startSimLive(); onSim(() => { renderStatus(); if (ui.view === "app" && ["turnaround", "fenix"].includes(ui.app)) renderApp(ui.app); });
+startSync(); startPush();
 if ("serviceWorker" in navigator && location.protocol === "https:") {
   // a new version took over (sw.js changed): load it once, so a fix shows up without opening the pad twice
   if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener("controllerchange", () => location.reload(), { once: true });

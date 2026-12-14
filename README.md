@@ -157,11 +157,30 @@ entlang der Route ≥ 20 / ≥ 40 kt auf 150 NM, Jetstream ≥ 100 kt nahe der T
 (Schalter TURB, farbige Strecke, Gurt-Symbol, Legende, Bänder im Vertikalprofil), ASL Fly → Enroute (Liste) und To do (bis 20 min vorher).
 Eine Schätzung – keine eigene Vorhersage.
 
+## 3.0: Simulator live, Umlauf, mehr Rollkarten, Push
+
+- **Landebericht** (`js/simlive.js`): Die VDGS-Bridge misst beim Aufsetzen Sinkrate (MSFS-Wert `PLANE TOUCHDOWN NORMAL VELOCITY`),
+  G-Last und Hüpfer (in Bodennähe 10 Messungen pro Sekunde) und liefert sie unter `/sim` als `touchdown`. Das Pad sucht dazu die Piste
+  (Schwellen `thresholds.json` aus OurAirports im Branch `atc` von `vdgs-slot-board`, Kurs aus `runways.json`) und rechnet Abstand hinter
+  der Schwelle (abzüglich versetzter Schwelle) und von der Mittellinie. Anzeige ASL Fly → Übersicht und im Logbuch (`ldg`, `landingRate`).
+  Keine Benotung, nur Worte (weich … sehr hart, Aufsetzzone 150–900 m).
+- **Live-Treibstoff**: `S.liveFob` (OFP-Einheit) aus `fuelKg` der Bridge. `fuelState` nimmt ihn statt des letzten Checks; im Reiseflug
+  trägt das Pad etwa jede Stunde selbst einen Fuel Check ein (`src: "sim"`), der Dialog ist mit dem Simulatorwert vorausgefüllt,
+  Landetreibstoff im Logbuch = FOB beim Aufsetzen.
+- **Performance**: SimBriefs Runway Analysis liefert Längen und Strecken in **Fuß** (geprüft mit einem echten OFP am 14.12.2026);
+  `normTlr` rechnet sie in Meter um. Neu: Startabbruchstrecke (`distance_reject`) gegen ASDA.
+- **Umlauf** (`rotation()` in `js/booking.js`): die Dashboard-Buchungen, die aneinander anschließen (gleicher Flughafen, < 16 h),
+  geflogene Legs aus dem Logbuch abgehakt; „Plan in SimBrief“ holt den Link über `/api/dispatch` des Dashboards (static_id), sonst selbst gebaut.
+  Nach dem On-Block kommt eine Mitteilung mit dem nächsten Leg. Karte auf Home und in ASL Ops.
+- **Rollkarten**: 19 Flughäfen in `AIRPORTS` (`ground-data.yml`) und `GROUND_AIRPORTS` (`js/ground.js`) – die meistgeflogenen Ziele
+  aus `va/routes.json`. Offline-Kopie nur für LYBE/LYNI/LYKV und die zwei zuletzt benutzten anderen (localStorage ist klein).
+- **Push** (`js/push.js`, `server/push.js`): siehe unten.
+
 ## Server (2.0, vorbereitet)
 
 `server/` enthält einen Cloudflare Worker für die Synchronisierung zwischen Geräten (Logbuch, Kalender, Wecker, Check-ins),
 Anmeldung über den Konto-Token (der Worker fragt das Dashboard, wer es ist → VATSIM-CID). Er ist aus, solange `url` in [`va/server.json`](va/server.json) leer ist. Einschalten: [server/README.md](server/README.md).
-Push an ein geschlossenes Pad und E-Mail brauchen noch VAPID-Schlüssel bzw. einen Mail-Dienst.
+Push an ein geschlossenes Pad (3.0): derselbe Worker mit Cron alle 2 Minuten und VAPID-Schlüsseln (`node tools/vapid-keys.mjs`, als Secrets `VAPID_PUBLIC`/`VAPID_PRIVATE`). Er schickt Slot-Änderungen (vIFF CDM), eine Erinnerung 30 min vor Off-Block und neue Mitteilungen aus `va/notices.json`. Verschlüsselung nach RFC 8291 (mit dem Testvektor des RFC geprüft), nur WebCrypto. Auf dem iPad nur, wenn das Pad auf dem Home-Bildschirm liegt (ab iPadOS 16.4). E-Mail fehlt weiter.
 
 ## Datenschutz
 

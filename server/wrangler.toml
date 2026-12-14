@@ -10,3 +10,8 @@ ORIGINS = "https://sbelic95.github.io,http://localhost:8080"
 [[kv_namespaces]]
 binding = "PAD"
 id = "PUT-THE-KV-ID-HERE"
+
+# every 2 minutes: slot changes (vIFF CDM), off-block reminders and new notices as push messages (push.js)
+# Push also needs the VAPID keys as secrets:  node ../tools/vapid-keys.mjs  then  npx wrangler secret put VAPID_PUBLIC  and  VAPID_PRIVATE
+[triggers]
+crons = ["*/2 * * * *"]

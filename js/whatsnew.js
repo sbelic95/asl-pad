@@ -7,6 +7,23 @@ import { esc } from "./util.js";
 import { APP_ICONS } from "./icons.js";
 
 export const releases = () => [
+  { v: "3.0.0", date: "2026-12-14", groups: [
+    { icon: "fly", name: "ASL Fly", items: [
+      t("Landing report with the simulator bridge: rate of descent, G load and bounces, the runway, how far past the threshold and how far from the centreline – also in the logbook"),
+      t("Fuel on board live from the simulator: fuel checks fill in by themselves about every hour, the expected landing fuel follows the real tank"),
+      t("Performance: SimBrief gives runway lengths and distances in feet – the pad now shows them correctly in metres, with the accelerate-stop distance"),
+    ] },
+    { icon: "ops", name: "ASL Ops", items: [
+      t("Your rotation: the booked legs of the day from the dashboard one after the other, flown legs ticked, the next one planned in SimBrief with one tap"),
+      t("After on-block the pad tells you the next leg of your rotation"),
+    ] },
+    { icon: "airport", name: "Airport", items: [
+      t("Ground maps and taxi routes for 16 more airports: the most flown destinations, from Podgorica and Tivat to Vienna, Paris, Zurich and Istanbul"),
+    ] },
+    { icon: "settings", name: "Settings", items: [
+      t("Notifications when the pad is closed: slot changes, a reminder before off-block and new notices of the airline (once the airline's server is switched on)"),
+    ] },
+  ] },
   { v: "2.9.0", date: "2026-11-30", groups: [
     { icon: "fly", name: "ASL Fly", items: [
       t("Map: where turbulence is likely and the seatbelt signs should be on – coloured on the route, with a seatbelt mark and the reason"),

@@ -8,6 +8,7 @@ import { HOME_CARDS, boardOrder } from "../home.js";
 import { ACC, DASH, accSignIn, accSignOut, accLoad, accConnect, accConfig } from "../account.js";
 import { WAKE } from "../wake.js";
 import { play, soundState } from "../sound.js";
+import { PUSH, pushOn, pushOff, pushTest } from "../push.js";
 
 export const name = "Settings";
 export const tabs = [];
@@ -80,6 +81,7 @@ function page() {
       ${row(t("Sounds"), t("CPDLC and ACARS messages, a new ATIS and changes of TSAT, CTOT or off-block time shortly before departure."), seg("sound", [["1", t("On")], ["0", t("Off")]], settings.sound === false ? "0" : "1")
         + `<div class="snd-test">${[["cpdlc", "CPDLC"], ["atis", "ATIS"], ["slot", "TSAT/Slot"], ["msg", "ACARS"]].map(([k, l]) => `<button class="btn small" data-snd="${k}">▶ ${l}</button>`).join("")}</div>
         <div class="dim" style="font-size:12.5px;margin-top:6px">${soundState() === "running" ? t("Sound is ready.") : t("Sound starts with your next tap on the pad.")} ${t("On the iPad the tones play at the media volume – also in silent mode. Turn the volume up with the buttons on the side.")}</div>`)}
+      ${row(t("Notifications when closed"), pushText(), pushCtl())}
       ${row(t("Auto-lock"), t("Locks the pad after this time without a touch."), seg("lock", [[0, t("Never")], [5, "5 min"], [10, "10 min"], [30, "30 min"]], settings.lock))}
     </div>
     <div class="card"><div class="lbl" style="margin-bottom:4px">${t("Data")}</div>
@@ -92,6 +94,24 @@ function page() {
       <p class="dim" style="font-size:13px;margin:0 0 8px">${t("Unofficial fan project. Not affiliated with or endorsed by Air Serbia. The Air Serbia name and logo belong to Air Serbia; the logo is loaded from a public logo service and is not part of this project. For flight simulation only – not for real-world navigation.")}</p>
       <p class="dim" style="font-size:12.5px;margin:0">${t("Data")}: SimBrief (Navigraph), VATSIM, vIFF CDM, OpenStreetMap (ODbL), OurAirports, CARTO. ${t("Software")}: Leaflet (BSD-2), Roboto / Roboto Condensed (Apache 2.0), B612 Mono (OFL).</p></div>
   </div>`;
+}
+
+// push notifications (js/push.js): what works on this device and the switch
+function pushText() {
+  const st = PUSH.state, e = PUSH.err;
+  const base = t("Slot changes (TSAT, CTOT), a reminder 30 minutes before off-block and new notices of the airline – also when the pad is closed.");
+  const why = e === "signin" || (!ACC.token && st !== "on") ? t("Sign in with your Air Serbia Virtual account first.")
+    : st === "needsHome" ? t("On the iPad: add the pad to the home screen (Share → Add to Home Screen) and open it from there – iPadOS 16.4 or newer.")
+    : st === "unsupported" ? t("This browser cannot receive notifications.")
+    : st === "noServer" || e === "noServer" ? t("Needs the ASL Pad server of the airline – it is not switched on yet.")
+    : st === "denied" || e === "denied" ? t("Notifications are blocked. Allow them in the settings of the device for the pad.")
+    : e ? t("Did not work: {e}", { e }) : "";
+  return base + (why ? " " + why : "");
+}
+function pushCtl() {
+  const st = PUSH.state, can = !["needsHome", "unsupported", "noServer", "denied"].includes(st) && !!ACC.token;
+  return `<div class="seg"><button data-do="push-on" class="${st === "on" ? "on" : ""}" ${can ? "" : "disabled"}>${t("On")}</button><button data-do="push-off" class="${st === "on" ? "" : "on"}">${t("Off")}</button></div>`
+    + (st === "on" ? ` <button class="btn small" data-do="push-test">${t("Send a test")}</button>` : "");
 }
 
 // wallpaper of the lock and home screen: built-in skies and a photo from the device
@@ -147,6 +167,9 @@ function onClick(e) {
   }
   const snd = e.target.closest("[data-snd]"); if (snd) { play(snd.dataset.snd, true); return; }
   const b = e.target.closest("[data-do]"); if (!b) return;
+  if (b.dataset.do === "push-on") { pushOn().then(() => C.changed("view")); return; }
+  if (b.dataset.do === "push-off") { pushOff().then(() => C.changed("view")); return; }
+  if (b.dataset.do === "push-test") { pushTest().then(() => C.toast?.({ lv: "ok", ic: "check", title: t("Test sent"), text: t("It should appear in a few seconds.") })).catch((e) => C.toast?.({ lv: "red", ic: "warn", title: t("Did not work: {e}", { e: e.message }) })); return; }
   if (b.dataset.do === "whatsnew") { window.ASL.showWhatsNew(); return; }
   if (b.dataset.do === "acc-in") { const r = b.closest(".set-row"), cid = r?.querySelector("[data-acc=cid]")?.value || "", pin = r?.querySelector("[data-acc=pin]")?.value || ""; b.disabled = true;
     accSignIn(cid, pin).then(() => C.toast({ lv: "ok", ic: "check", title: t("Signed in"), text: t("Profile taken over from the dashboard.") })).catch((e) => { ACC.err = e.message; b.disabled = false; C.changed("view"); }); return; }

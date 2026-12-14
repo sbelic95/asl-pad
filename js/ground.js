@@ -4,14 +4,25 @@
 import { getJSON, store, distKm, bearing } from "./util.js";
 
 const URL = (icao) => `https://raw.githubusercontent.com/sbelic95/asl-pad/ground/ground/${icao}.json`;
-export const GROUND_AIRPORTS = ["LYBE", "LYNI", "LYKV"];
+// Belgrade, Niš, Kraljevo and the most flown destinations of the timetable (same list as AIRPORTS in ground-data.yml)
+export const GROUND_AIRPORTS = ["LYBE", "LYNI", "LYKV", "LYPG", "LYTV", "LOWW", "UUEE", "LJLJ", "LFPG", "LBSF", "LWSK", "LHBP", "LSZH", "LCLK", "LTFM", "LDZA", "LGAV", "LROP", "LKPR"];
+const HOME3 = ["LYBE", "LYNI", "LYKV"];
+// offline copies: always the three Serbian airports, of the others only the two used last (big airports are large for localStorage)
+function keep(icao, g) {
+  if (!HOME3.includes(icao)) { // make room first
+    const lru = [icao, ...store.get("asl.ground.lru", []).filter((x) => x !== icao)];
+    for (const x of lru.slice(2)) store.del("asl.ground." + x);
+    store.set("asl.ground.lru", lru.slice(0, 2));
+  }
+  store.set("asl.ground." + icao, g);
+}
 const cache = {};
 
 export async function loadGround(icao) {
   if (!GROUND_AIRPORTS.includes(icao)) return null;
   if (cache[icao]) return cache[icao];
   let g = null;
-  try { g = await getJSON(URL(icao), 25000); if (g?.ways) store.set("asl.ground." + icao, g); } catch {}
+  try { g = await getJSON(URL(icao), 25000); if (g?.ways) keep(icao, g); } catch {}
   if (!g?.ways) g = store.get("asl.ground." + icao, null); // offline: the last copy
   if (!g?.ways) return null;
   cache[icao] = prepare(g);

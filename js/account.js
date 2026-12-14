@@ -53,6 +53,12 @@ export function accSignOut() {
   ACC.token = ""; ACC.cid = ""; ACC.profile = null; ACC.me = null; ACC.bookings = []; store.del("asl.account"); emit();
 }
 // the profile wins over what was typed on this device (it is the pilot's own account); empty fields are left alone
+// SimBrief link for a dashboard booking: the dashboard fills it in and ties the OFP to the booking (static_id)
+export async function dispatchUrl(id) {
+  if (!ACC.token || id == null) return "";
+  const d = await call("dispatch", { method: "POST", body: JSON.stringify({ booking_id: id }) });
+  return /^https:\/\/(www\.)?simbrief\.com\//.test(d?.url || "") ? d.url : "";
+}
 export async function accLoad(force) {
   if (!ACC.token || (!force && Date.now() - ACC.at < 5 * 60e3)) return;
   ACC.at = Date.now();

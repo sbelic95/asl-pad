@@ -6,6 +6,7 @@ import { aptDb } from "../tz.js";
 import { sheet } from "../sheet.js";
 import { fleetAll, realReg } from "../booking.js";
 import { career, careerHtml } from "../career.js";
+import { landingCard } from "./fly.js";
 
 export const name = "Logbook";
 export const tabs = [];
@@ -94,7 +95,8 @@ function detail(e) {
     <div class="kv">${c(t("Off block"), hhmmz(e.offBlock), t("plan") + " " + hhmmz(e.schedOut))}${c(t("Take-off"), hhmmz(e.takeoff))}${c(t("Landing"), hhmmz(e.landing))}${c(t("On block"), hhmmz(e.onBlock), t("plan") + " " + hhmmz(e.schedIn))}
       ${c(t("Block time"), dur(blockOf(e)))}${c(t("Flight time"), airOf(e) ? dur(airOf(e)) : "—")}${c(t("Delay"), delay == null ? "—" : `<span class="${delay > 15 * 60e3 ? "bad" : delay > 0 ? "warn" : "ok"}">${dur(delay, true)}</span>`)}
       ${c(t("Distance"), nf(e.distNm) + "<small>NM</small>")}${c(t("Aircraft"), esc(e.type || "—"), esc(e.reg || ""))}${c(t("Passengers"), e.pax != null ? nf(e.pax) : "—")}
-      ${c(t("Fuel checks"), nf(e.checks || 0))}${c(t("Landing fuel"), e.landingFuel != null ? nf(e.landingFuel) + `<small>${esc(e.units || "kg")}</small>` : "—", t("expected"))}</div>
+      ${c(t("Fuel checks"), nf(e.checks || 0))}${c(t("Landing fuel"), e.landingFuel != null ? nf(e.landingFuel) + `<small>${esc(e.units || "kg")}</small>` : "—", e.landingFuelSim ? t("at touchdown, simulator") : t("expected"))}</div>
+    ${e.ldg ? landingCard(null, { ...e.ldg, icao: e.arr }) : ""}
     ${e.src === "vamsys" ? `<div class="kv">${c(t("Source"), "vAMSYS PIREP", esc(e.status || ""))}${c(t("Landing rate"), e.landingRate != null ? nf(e.landingRate) + "<small>fpm</small>" : "—")}${c(t("Fuel used"), e.fuelUsed != null ? nf(e.fuelUsed) + "<small>kg</small>" : "—")}${c(t("Points"), e.points != null ? nf(e.points) : "—")}${c(t("Network"), esc(e.network || "—"))}</div>` : ""}
     ${e.route ? `<div class="lbl" style="margin-top:14px">${t("Route")}</div><div class="wx-raw">${esc(e.route)}</div>` : ""}
     <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="btn small" data-del>${t("Delete flight")}</button></div>`,

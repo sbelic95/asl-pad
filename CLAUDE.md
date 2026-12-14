@@ -155,6 +155,14 @@ Daten der VA oder aus dem AIP in eigenen Worten nachtragen.
 `js/turb.js` (`turbLegs`, `turbAreas`, `seatbeltNext`): nur aus OFP-Winden (`wind_data`, `shear`, `tropopause_feet`) und echten SIGMETs –
 keine erfundenen Turbulenzmeldungen. Karte `drawTurb` in `js/apps/map.js` (Schalter TURB), Liste `turbCard` im Reiter Enroute, To do „seatbelt“.
 
+## 3.0 Simulator live, Umlauf, Rollkarten, Push
+
+Landebericht und Live-FOB aus der VDGS-Bridge (`js/simlive.js`, Bridge-Feld `touchdown`; Test: Bridge `--test-landing`), Schwellen aus
+`vdgs-slot-board` Branch `atc` (`thresholds.json`). Landungen werden nicht benotet. Umlauf aus den Dashboard-Buchungen (`rotation()` in
+`js/booking.js`). Rollkarten für 19 Flughäfen (Liste in `ground-data.yml` und `js/ground.js` gleich halten). Push über `server/push.js`
+(Cron, VAPID-Secrets) – aktiv erst, wenn der Nutzer den Worker in seinem Cloudflare-Konto ausrollt und `url` in `va/server.json` setzt.
+SimBrief-TLR: Längen kommen in Fuß (mit echtem OFP geprüft), `normTlr` rechnet in Meter.
+
 ## Updates
 
 Jede sichtbare Neuerung als neuer Eintrag oben in `js/whatsnew.js` (nur, was das Pad wirklich kann). Das Pad zeigt ihn einmal
@@ -177,5 +185,5 @@ Autor `sbelic95 <119758002+sbelic95@users.noreply.github.com>`. Nach dem Push pr
 
 ## Offen
 
-- Feldnamen der SimBrief-Runway-Analysis (`tlr.takeoff.runway[].speeds_v1` usw.) stammen aus einem Forenbeispiel; mit einem echten OFP des Nutzers gegenprüfen (Einheiten: Längen in m?).
-- Ideen: Live-FOB, Position und COM1 aus dem Simulator über die Bridge des VDGS (`bridge/vdgs_bridge.py`; braucht http im Heimnetz), weitere SimBrief-Airframes (A320, A330, ATR) in `FLEET` in `js/apps/ops.js`, Push-Hinweise.
+- ~~TLR-Feldnamen prüfen~~ – am 14.12.2026 mit einem echten OFP geprüft: Namen stimmen, Längen in Fuß (jetzt umgerechnet).
+- Ideen: Position und COM1 aus dem Simulator über die Bridge (Live-FOB und Landung gibt es seit 3.0), weitere SimBrief-Airframes (A320, A330, ATR) in `FLEET` in `js/apps/ops.js`, Push-Hinweise.

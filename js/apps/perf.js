@@ -91,7 +91,8 @@ function takeoff(o, T) {
     ${warn.map(([c, x]) => `<div class="perf-w ${c}">${esc(x)}</div>`).join("")}
     <div class="kv" style="margin-top:14px">
       ${cell("TOW", fmtW(tow, o), r.maxW != null ? t("max {m}", { m: fmtW(r.maxW, o, { bare: true }) }) + (r.limit ? " · " + t("limit {c}", { c: esc(r.limit) }) : "") : "", r.maxW != null && tow > r.maxW ? "bad" : "")}
-      ${cell("TORA", len(r.tora ?? r.len), lenS(r.tora ?? r.len))}${cell(t("Bleed / anti-ice"), `${esc(r.bleed || "—")} / ${esc(r.antiIce || "—")}`)}
+      ${cell("TORA", len(r.tora ?? r.len), lenS(r.tora ?? r.len))}
+      ${r.reject != null ? cell(t("Accelerate-stop"), len(r.reject), r.asda != null ? t("ASDA {a} · margin {m}", { a: nf(r.asda) + " m", m: nf(r.margin ?? r.asda - r.reject) + " m" }) : "", (r.margin ?? (r.asda ?? 1e9) - r.reject) < 100 ? "warn" : "") : ""}${cell(t("Bleed / anti-ice"), `${esc(r.bleed || "—")} / ${esc(r.antiIce || "—")}`)}
       ${cell(t("Wind (calculated)"), r.hw != null ? windTxt({ hw: r.hw, xw: r.xw ?? 0 }) : "—")}
       ${cell(t("Wind now"), windTxt(now), w?.wspd != null ? `${w.vrb ? "VRB" : String(w.wdir).padStart(3, "0")}/${w.wspd}${w.gust ? "G" + w.gust : ""} kt` : "", now && r.hw != null && now.hw < r.hw - 5 ? "warn" : "")}
       ${cell("OAT", w?.temp != null ? w.temp + "°C" : "—", t("calculated {t}°", { t: T.cond.temp ?? "—" }) + (r.maxTemp != null ? " · " + t("max {m}", { m: r.maxTemp + "°" }) : ""), w?.temp != null && r.flex != null && w.temp >= r.flex ? "bad" : "")}
