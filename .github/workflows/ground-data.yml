@@ -54,10 +54,10 @@ jobs:
               "LKPR": (50.1008, 14.26, 1.3),
           }
           SERVERS = ["https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter",
-                     "https://overpass.kumi.systems/api/interpreter"]
+                     "https://overpass.kumi.systems/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter"]
           KINDS = "runway|taxiway|taxilane|apron|holding_position|parking_position|stopbar|stand"
           def fetch(q):
-              for i in range(6):
+              for i in range(8):
                   url = SERVERS[i % len(SERVERS)]
                   try:
                       req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(), headers={"User-Agent": "asl-pad-ground-data"})
@@ -73,12 +73,12 @@ jobs:
               try:
                   d = fetch(q)
               except SystemExit:
-                  if icao in ("LYBE", "LYNI", "LYKV"):
-                      raise
-                  try:  # keep last week's file of a destination rather than losing it
+                  try:  # Overpass busy: keep the last file of this airport rather than losing it
                       old = urllib.request.urlopen(f"https://raw.githubusercontent.com/{REPO}/ground/ground/{icao}.json", timeout=60).read()
                       open(f"pub/ground/{icao}.json", "wb").write(old); print(icao, "kept the previous data")
                   except Exception as e:
+                      if icao in ("LYBE", "LYNI", "LYKV"):
+                          raise SystemExit(f"{icao}: overpass not reachable and no previous data")
                       print(icao, "skipped:", e)
                   continue
               ways, areas, points = [], [], []
