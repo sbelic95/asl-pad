@@ -12,6 +12,18 @@ token, the worker asks the dashboard (`/api/me`) who it is and stores the data u
 4. Put that address into `va/server.json` (`"url"`) and commit. The pad syncs from then on for every pilot
    who is signed in with the account. Empty `url` = no server, everything stays on the device as before.
 
+## Push notifications (3.0)
+
+The same worker sends notifications to pads that are closed (`push.js`): slot changes from vIFF CDM, a reminder 30 minutes before
+off-block and new notices of the airline. A cron trigger runs it every 2 minutes (`wrangler.toml`). To switch it on, after the steps above:
+
+1. `node tools/vapid-keys.mjs` (from the repo root) – prints a public and a private key
+2. In `server/`: `npx wrangler secret put VAPID_PUBLIC` and `npx wrangler secret put VAPID_PRIVATE` (paste the keys; the private key never goes into the repo)
+3. `npx wrangler deploy` again
+
+Pilots then switch it on in Settings → Notifications when closed (on the iPad: pad on the home screen, iPadOS 16.4 or newer).
+The free Cloudflare plan is enough: the worker only writes to KV when something changes.
+
 ## Not yet
 
-Push notifications to a closed pad and e-mail need more than this (VAPID keys, a mail service) and come later.
+E-mail needs a mail service and comes later.

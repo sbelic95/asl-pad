@@ -2,7 +2,8 @@
 import { S, derived, wxOf, atisOf, runwayOf, airportsOfFlight, emit } from "../data.js";
 import { t, nf } from "../i18n.js";
 import { esc, hhmmz, localHM, dur } from "../util.js";
-import { fmtW, unitLabel, fromUnit } from "../units.js";
+import { fmtW, unitLabel, fromUnit, toUnit } from "../units.js";
+import { landingWords, landingTitle } from "../simlive.js";
 import { tzOf, cityOf } from "../tz.js";
 import { tocTod, addCheck, saveFlight, planAt } from "../flight.js";
 import { I } from "../icons.js";
@@ -61,9 +62,12 @@ function onClick(e) {
 export async function fuelCheck() {
   const o = S.ofp; if (!o || !S.st) return;
   const plan = S.pr && S.st.takeoff ? planAt(o.navlog, S.pr, "fob") : o.fuel.takeoff;
-  const v = await C.ask({ title: t("Fuel check"), text: t("Fuel on board now in {u}. Planned here: {p}", { u: unitLabel(), p: fmtW(plan, o) }), unit: unitLabel() });
+  const live = S.liveFob ?? null, lv = live != null ? toUnit(live, o) : null; // the simulator's value, ready to save
+  const v = await C.ask({ title: t("Fuel check"), text: t("Fuel on board now in {u}. Planned here: {p}", { u: unitLabel(), p: fmtW(plan, o) }) + (live != null ? " " + t("Filled in from the simulator.") : ""),
+    unit: unitLabel(), value: lv != null ? String(+lv.toFixed(unitLabel() === "t" ? 1 : 0)) : "" });
   if (v == null || v <= 0) return;
-  const c = addCheck(S.st, o, S.st.takeoff ? S.pr : null, fromUnit(v, o));
+  const same = lv != null && Math.abs(v - lv) < (unitLabel() === "t" ? 0.1 : 1);
+  const c = addCheck(S.st, o, S.st.takeoff ? S.pr : null, same ? live : fromUnit(v, o), Date.now(), same ? "sim" : "");
   saveFlight(o, S.st); emit();
   C.toast({ lv: c.dev < 0 ? "attn" : "ok", ic: "fuel", title: t("Fuel check saved"), text: t("{d} against the plan", { d: fmtW(c.dev, o, { sign: true }) }) });
 }
@@ -121,11 +125,24 @@ function timesStrip(o, d) {
     <div class="head"><div class="lbl">${t("Delay")}</div><div class="v ${e.delay > 15 * 60e3 ? "bad" : e.delay > 5 * 60e3 ? "warn" : "ok"}">${e.delay == null ? "—" : dur(e.delay, true)}</div><div class="s">${t("at the gate")}</div></div></div>`;
 }
 
+// the touchdown measured by the simulator (VDGS bridge), from landing until a while after on-block
+export function landingCard(st, entry) {
+  const l = entry || st?.td; if (!l) return "";
+  if (!entry && st.onBlock && Date.now() - st.onBlock > 2 * 36e5) return "";
+  const w = landingWords(l), cell = (lb, v, sub = "") => `<div><div class="lbl">${lb}</div><div class="v">${v}</div>${sub ? `<div class="s dim">${sub}</div>` : ""}</div>`;
+  return `<div class="card ldg-card ${w.bad ? "bad" : ""}"><div class="ldg-h"><div class="lbl">${t("Landing")}${l.icao ? " · " + esc(l.icao) : ""}${l.rwy ? " · " + t("RWY {r}", { r: esc(l.rwy) }) : ""}</div>
+      <b>${esc(landingTitle(l))}</b></div>
+    <div class="ldg-grid">${cell(t("Rate"), `${nf(l.fpm)}<small>fpm</small>`, esc(w.rate))}${cell(t("G load"), `${nf(l.g || 1, 2)}<small>G</small>`, l.bounces ? esc(landingTitle({ ...l, fpm: null, g: null }).split(" · ").pop()) : t("no bounce"))}
+      ${cell(t("Past the threshold"), l.distM != null ? `${nf(l.distM)}<small>m</small>` : "—", esc(w.zone || t("runway not known")))}
+      ${cell(t("Centreline"), l.offM != null ? `${nf(Math.abs(l.offM), 1)}<small>m ${l.offM > 0 ? "R" : l.offM < 0 ? "L" : ""}</small>` : "—", esc(w.line))}
+      ${l.pitch != null ? cell(t("Pitch"), `${nf(l.pitch, 1)}<small>°</small>`) : ""}</div></div>`;
+}
 function fuelBox(o, d, big) {
   const st = S.st, f = o.fuel, fs = d.fs;
   const fobNow = st.takeoff && !st.landing ? fs.planNow : st.landing ? fs.expLdg : f.block;
   const lastTxt = fs.last ? `${fmtW(fs.last.fob, o)} <small class="${fs.last.dev < 0 ? "warn" : "ok"}">${fmtW(fs.last.dev, o, { sign: true, bare: true })}</small>` : "—";
-  return `<div class="fuelbox"><div><div class="lbl">${st.takeoff ? t("Planned FOB now") : t("Block fuel")}</div><div class="big">${fmtW(fobNow, o, { bare: true })}<small class="dim" style="font-size:14px"> ${unitLabel()}</small></div></div>
+  const live = fs.live != null ? `<div class="fb-live"><span class="tag-sim">SIM</span> ${fmtW(fs.live, o)}${fs.liveDev != null ? ` <span class="${fs.liveDev < 0 ? "warn" : "ok"}">${fmtW(fs.liveDev, o, { sign: true, bare: true })}</span>` : ""}</div>` : "";
+  return `<div class="fuelbox"><div><div class="lbl">${st.takeoff ? t("Planned FOB now") : t("Block fuel")}</div><div class="big">${fmtW(fobNow, o, { bare: true })}<small class="dim" style="font-size:14px"> ${unitLabel()}</small></div>${live}</div>
     <div><div class="lbl">${t("Last check")}</div><div class="v" style="font:700 18px var(--f-num);margin-top:6px">${lastTxt}</div><div class="dim" style="font-size:12px">${fs.last ? hhmmz(fs.last.t) + (fs.last.fix ? " · " + esc(fs.last.fix) : "") : t("none yet")}</div></div>
     ${fuelBar(o, d, big)}
     <button class="btn pri" data-do="check">${I.fuel.replace("<svg", '<svg width="18" height="18"')}${t("Fuel check")}</button></div>`;
@@ -170,6 +187,7 @@ const VIEW = {
       ${routeLine(o, d)}
       <div class="apts">${aptCard(o, o.dep, now, true)}${aptCard(o, o.dest, now, true)}${o.altns.map((a) => aptCard(o, a, now)).join("")}${edtoCard(o)}</div>
       <div class="now-card">${c1}${c2}${c3}${c4}</div>
+      ${landingCard(st)}
       ${vdgsMini(o, now)}${radioStrip(o, now)}
       ${timesStrip(o, d)}
       ${fuelBox(o, d, false)}
@@ -244,7 +262,7 @@ const VIEW = {
     const margin = fs.expLdg != null ? fs.expLdg - fs.minLdg : null;
     const checks = st.checks.map((c, i) => {
       const prev = st.checks[i - 1];
-      return `<tr><td class="id">${hhmmz(c.t)}</td><td>${esc(c.fix || "—")}</td><td class="r">${nf(c.along)}</td><td class="r">${fmtW(c.plan, o, { bare: true })}</td><td class="r"><b>${fmtW(c.fob, o, { bare: true })}</b></td>
+      return `<tr><td class="id">${hhmmz(c.t)}${c.src === "sim" ? ' <span class="tag-sim">SIM</span>' : ""}</td><td>${esc(c.fix || "—")}</td><td class="r">${nf(c.along)}</td><td class="r">${fmtW(c.plan, o, { bare: true })}</td><td class="r"><b>${fmtW(c.fob, o, { bare: true })}</b></td>
         <td class="r ${c.dev < 0 ? "warn" : "ok"}">${fmtW(c.dev, o, { sign: true, bare: true })}</td><td class="r dim">${prev ? fmtW(c.dev - prev.dev, o, { sign: true, bare: true }) : ""}</td>
         <td class="r"><button class="btn small" data-do="delcheck" data-i="${i}">×</button></td></tr>`;
     }).join("");
@@ -257,7 +275,7 @@ const VIEW = {
           ${f.etops ? rowF("EDTO", f.etops) : ""}${rowF(t("Extra"), f.extra)}${rowF(t("Block fuel"), f.block, "next")}${rowF(t("Take-off fuel"), f.takeoff)}${rowF(t("Min. take-off fuel"), f.minTakeoff)}</tbody></table></div>
         <div class="card"><div class="lbl" style="margin-bottom:12px">${t("At landing")}</div>${kv([
           [t("Plan"), fmtW(fs.planLdg, o, { bare: true }) + `<small>${unitLabel()}</small>`],
-          [t("Expected"), `<span class="${fs.expLdg != null && fs.expLdg < fs.minLdg ? "bad" : ""}">${fmtW(fs.expLdg, o, { bare: true })}</span><small>${unitLabel()}</small>`, fs.dev != null ? t("{d} from the last check", { d: fmtW(fs.dev, o, { sign: true }) }) : t("no check yet")],
+          [t("Expected"), `<span class="${fs.expLdg != null && fs.expLdg < fs.minLdg ? "bad" : ""}">${fmtW(fs.expLdg, o, { bare: true })}</span><small>${unitLabel()}</small>`, fs.liveDev != null ? t("{d} live from the simulator", { d: fmtW(fs.liveDev, o, { sign: true }) }) : fs.dev != null ? t("{d} from the last check", { d: fmtW(fs.dev, o, { sign: true }) }) : t("no check yet")],
           [t("Trend"), fs.trend != null ? `<span class="${fs.trend < fs.minLdg ? "bad" : ""}">${fmtW(fs.trend, o, { bare: true })}</span><small>${unitLabel()}</small>` : "—", fs.trend != null ? t("if the burn stays as it is") : t("after two checks 300 NM apart")],
           [t("Minimum"), fmtW(fs.minLdg, o, { bare: true }) + `<small>${unitLabel()}</small>`, t("alternate + final reserve")],
           [t("Margin"), margin != null ? `<span class="${margin < 0 ? "bad" : margin < (f.cont || 0) ? "warn" : "ok"}">${fmtW(margin, o, { sign: true, bare: true })}</span>` : "—"],

@@ -164,7 +164,7 @@ function afterPosition() {
   if (o && S.st) {
     const ev = updateFlight(S.st, o, S.pilot);
     S.pr = S.pilot ? project(o.navlog, [S.pilot.latitude, S.pilot.longitude], S.st.hint) : null;
-    if (ev.includes("onBlock") && !S.st.logged) { addToLogbook(logEntry(S.st, o, fuelState(S.st, o, S.pr))); S.st.logged = true; }
+    if (ev.includes("onBlock") && !S.st.logged) { addToLogbook(logEntry(S.st, o, fuelState(S.st, o, S.pr, S.liveFob ?? null))); S.st.logged = true; }
     if (ev.length) S.events.push(...ev.map((e) => ({ e, t: Date.now() })));
     saveFlight(o, S.st);
   }
@@ -341,7 +341,7 @@ export function derived(now = Date.now()) {
   const o = S.ofp; if (!o || !S.st) return null;
   const phase = phaseOf(S.st, o, S.pilot, S.pr);
   const est = estimates(S.st, o, S.pr, now);
-  const fs = fuelState(S.st, o, S.pr);
+  const fs = fuelState(S.st, o, S.pr, S.liveFob ?? null);
   const total = o.navlog.at(-1)?.cumNm || o.dist || 0;
   const along = S.st.onBlock || S.st.landing ? total : S.st.takeoff && S.pr ? S.pr.along : 0;
   const next = S.st.takeoff && !S.st.landing && S.pr ? o.navlog[S.pr.i + 1] : null;

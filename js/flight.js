@@ -131,10 +131,12 @@ export function estimates(st, ofp, pr, now = Date.now()) {
 }
 
 // fuel: plan at the position, last check, expected landing fuel
-export function fuelState(st, ofp, pr) {
+// live = fuel on board from the simulator (OFP units, VDGS bridge), else null: then it counts instead of the last check
+export function fuelState(st, ofp, pr, live = null) {
   const planNow = pr ? planAt(ofp.navlog, pr, "fob") : null;
   const last = st.checks[st.checks.length - 1] || null;
-  const dev = last ? last.dev : null;
+  const liveDev = live != null && planNow != null && st.takeoff && !st.landing ? Math.round(live - planNow) : null;
+  const dev = liveDev ?? (last ? last.dev : null);
   const planLdg = ofp.fuel.landing;
   const expLdg = planLdg != null ? planLdg + (dev || 0) : null;
   const minLdg = (ofp.fuel.altn || 0) + (ofp.fuel.final || 0);
@@ -148,12 +150,12 @@ export function fuelState(st, ofp, pr) {
       trend = planLdg + b.dev + rate * toGo;
     }
   }
-  return { planNow, last, dev, planLdg, expLdg, minLdg, trend };
+  return { planNow, last, dev, planLdg, expLdg, minLdg, trend, live, liveDev };
 }
-export function addCheck(st, ofp, pr, fob, now = Date.now()) {
+export function addCheck(st, ofp, pr, fob, now = Date.now(), src = "") {
   const plan = pr ? planAt(ofp.navlog, pr, "fob") : ofp.fuel.takeoff;
   const next = pr ? ofp.navlog[pr.i + 1] : null;
-  const c = { t: now, fob, plan: Math.round(plan ?? fob), dev: Math.round(fob - (plan ?? fob)), along: pr?.along ?? 0, fix: next?.ident || "" };
+  const c = { t: now, fob: Math.round(fob), plan: Math.round(plan ?? fob), dev: Math.round(fob - (plan ?? fob)), along: pr?.along ?? 0, fix: next?.ident || "", ...(src ? { src } : {}) };
   st.checks.push(c);
   return c;
 }
@@ -168,7 +170,9 @@ export function logEntry(st, ofp, fs) {
     depName: ofp.dep?.name || "", arrName: ofp.dest?.name || "", type: ofp.type, reg: ofp.reg, pax: ofp.pax,
     schedOut: ofp.times.out, schedIn: ofp.times.in, offBlock: st.offBlock, takeoff: st.takeoff, landing: st.landing, onBlock: st.onBlock,
     distNm: ofp.dist || Math.round(ofp.navlog.at(-1)?.cumNm || 0), units: ofp.units, blockFuel: ofp.fuel.block,
-    landingFuel: fs?.expLdg ?? null, checks: st.checks.length, route: ofp.route,
+    landingFuel: st.landFob != null ? Math.round(st.landFob) : fs?.expLdg ?? null, landingFuelSim: st.landFob != null, checks: st.checks.length, route: ofp.route,
+    // touchdown from the simulator (js/simlive.js): rate, G, bounces, runway, distance past the threshold, centreline
+    ...(st.td ? { landingRate: st.td.fpm, ldg: { fpm: st.td.fpm, g: st.td.g, bounces: st.td.bounces, rwy: st.td.rwy || "", distM: st.td.distM ?? null, offM: st.td.offM ?? null, pitch: st.td.pitch ?? null } } : {}),
     path: pts.filter((_, k) => k % step === 0 || k === pts.length - 1).map((x) => [+x[0].toFixed(3), +x[1].toFixed(3)]),
     // altitude profile: [minutes after take-off, feet], about 100 points
     prof: st.track.length > 3 ? st.track.filter((_, k) => k % Math.max(1, Math.floor(st.track.length / 100)) === 0 || k === st.track.length - 1)

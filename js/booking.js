@@ -11,7 +11,7 @@ import { t, nf, LOCALE } from "./i18n.js";
 import { esc, store, hhmmz, dur, distNm } from "./util.js";
 import { fmtW } from "./units.js";
 import { sheet } from "./sheet.js";
-import { pilot } from "./account.js";
+import { pilot, dispatchUrl } from "./account.js";
 
 const SB = "https://dispatch.simbrief.com/options/custom";
 const DAY = 864e5;
@@ -136,16 +136,55 @@ export function suggestCard(now = Date.now()) {
       <button class="btn small" data-bk="new">${t("Pick a route")}</button></div></div>`;
 }
 
-// ---------- the booking from the dashboard (signed in): plan it in SimBrief with one tap ----------
+// ---------- the bookings from the dashboard (signed in): the rotation of the day, plan each leg in SimBrief with one tap ----------
+// A leg counts as flown when the logbook has it (same airports, off block within 6 h of the booked time);
+// the leg of the loaded flight plan is the current one until it is on block.
+const H = 36e5;
+const sameLeg = (b, dep, arr, at) => b.dep === dep && b.arr === arr && (!b.at || !at || Math.abs(b.at - at) < 6 * H);
+export function legState(b, now = Date.now()) {
+  if (logbook().some((e) => sameLeg(b, e.dep, e.arr, e.offBlock || e.date))) return "flown";
+  const o = S.ofp;
+  if (o && sameLeg(b, o.dep.icao, o.dest.icao, o.times.out)) return S.st?.onBlock ? "flown" : "now";
+  return b.at && b.at < now - 6 * H ? "past" : "open";
+}
+// the rotation: the next leg not yet flown and the legs that follow on from it (same airport, within 16 h)
+export function rotation(now = Date.now()) {
+  const all = (pilot()?.bookings || []).filter((b) => !b.at || b.at > now - 30 * H).sort((a, b) => (a.at || 9e15) - (b.at || 9e15))
+    .map((b) => ({ ...b, state: legState(b, now) })).filter((b) => b.state !== "past");
+  const i = all.findIndex((b) => b.state !== "flown"); if (i < 0) return { legs: [], next: null };
+  let a = i; // flown legs right before it belong to the same rotation
+  while (a > 0 && all[a - 1].arr === all[a].dep && all[a].at && all[a - 1].at && all[a].at - all[a - 1].at < 16 * H) a--;
+  let z = i;
+  while (z + 1 < all.length && all[z + 1].dep === all[z].arr && all[z + 1].at && all[z].at && all[z + 1].at - all[z].at < 16 * H) z++;
+  return { legs: all.slice(a, z + 1), next: all[i], more: all.length - 1 - z };
+}
 export function vamBookingCard(now = Date.now()) {
-  const list = (pilot()?.bookings || []).filter((b) => !b.at || b.at > now - 6 * 36e5).sort((a, b) => (a.at || 9e15) - (b.at || 9e15));
-  if (!list.length) return "";
-  const b = list[0];
-  return `<div class="hb-card bk-sug"><div class="bk-sug-top"><div class="lbl">${t("Your booking")}</div>${list.length > 1 ? `<span class="dim">+${list.length - 1}</span>` : ""}</div>
+  const { legs, next: b, more } = rotation(now);
+  if (!b) return "";
+  const chain = legs.length > 1 ? `<div class="bk-rot">${legs.map((l) => `<div class="bk-rot-l ${l.state}${l === b ? " cur" : ""}"><span class="st">${l.state === "flown" ? "✓" : l === b ? "▶" : "·"}</span>
+      <b>${esc(l.callsign || l.number || "")}</b><span>${esc(l.dep)} → ${esc(l.arr)}</span><span class="num">${l.at ? hhmmz(l.at) : ""}</span></div>`).join("")}</div>` : "";
+  return `<div class="hb-card bk-sug"><div class="bk-sug-top"><div class="lbl">${legs.length > 1 ? t("Your rotation · leg {i} of {n}", { i: legs.indexOf(b) + 1, n: legs.length }) : t("Your booking")}</div>${more > 0 ? `<span class="dim">+${more}</span>` : ""}</div>
     <div class="bk-legs"><div><b>${esc(b.dep)}</b><span>${esc(nameOf(b.dep))}</span></div><div class="bk-line"><span>${b.at ? hhmmz(b.at) : ""}</span><i></i><span>${esc(b.callsign || b.number || "")}</span><i></i><span></span></div>
       <div class="r"><b>${esc(b.arr)}</b><span>${esc(nameOf(b.arr))}</span></div></div>
-    <div class="bk-chips">${b.type ? `<span class="bk-chip">${esc(b.type)}</span>` : ""}${b.reg ? `<span class="bk-chip">${esc(b.reg)}</span>` : ""}</div>
-    <div class="bk-act"><button class="btn small pri" data-bk="vam-book">${t("Plan in SimBrief")}</button></div></div>`;
+    <div class="bk-chips">${b.type ? `<span class="bk-chip">${esc(b.type)}</span>` : ""}${b.reg ? `<span class="bk-chip">${esc(b.reg)}</span>` : ""}${b.state === "now" ? `<span class="bk-chip ok">${t("flight plan loaded")}</span>` : ""}</div>
+    ${chain}
+    ${b.state === "now" ? "" : `<div class="bk-act"><button class="btn small pri" data-bk="vam-book" data-id="${esc(b.id)}">${t("Plan in SimBrief")}</button></div>`}</div>`;
+}
+// after on-block: the next leg of the rotation, as a notification
+export function nextLegNote(now = Date.now()) {
+  const { next: b } = rotation(now);
+  if (!b || b.state !== "open") return null;
+  return { lv: "info", ic: "plane", app: "ops", title: t("Next: {cs} to {to}", { cs: b.callsign || b.number || "", to: nameOf(b.arr) || b.arr }),
+    text: t("{dep} → {arr} at {t} · plan it in SimBrief from ASL Ops", { dep: b.dep, arr: b.arr, t: b.at ? hhmmz(b.at) : "—" }), tag: "nextleg-" + b.id };
+}
+async function planLeg(id) {
+  const b = (pilot()?.bookings || []).find((x) => String(x.id) === String(id)) || rotation().next; if (!b) return;
+  const w = window.open("about:blank", "_blank"); // open first: Safari only allows a window in the tap itself
+  const cs = /^[A-Z]{3}\w+$/.test(b.callsign || "") ? b.callsign : "";
+  const local = simbriefUrl({ dep: b.dep, dest: b.arr, type: b.type || "A319", reg: b.reg || "", callsign: cs || "ASL" + (b.number || "").replace(/^JU/, ""), off: b.at || quarter(Date.now() + 40 * 60e3) });
+  let url = local;
+  try { url = (await dispatchUrl(b.id)) || local; } catch {} // the dashboard ties the OFP to the booking (static_id)
+  if (w) w.location.href = url; else window.open(url, "_blank", "noopener");
 }
 
 // ---------- booking: only Air Serbia routes and ASL callsigns ----------
@@ -288,8 +327,7 @@ export function bookingClick(e) {
   if (k === "next") store.set("asl.sugIdx", (store.get("asl.sugIdx", 0) || 0) + 1);
   if (k === "book") { const l = suggestions(), s = l[(store.get("asl.sugIdx", 0) || 0) % l.length]; if (s) openBooking({ ...s, reg: fleetAll().find((a) => a.type === s.type)?.reg }); }
   if (k === "new") openBooking();
-  if (k === "vam-book") { const b = (pilot()?.bookings || []).filter((x) => !x.at || x.at > Date.now() - 6 * 36e5).sort((a, c) => (a.at || 9e15) - (c.at || 9e15))[0];
-    if (b) { const cs = /^[A-Z]{3}\w+$/.test(b.callsign || "") ? b.callsign : ""; window.open(simbriefUrl({ dep: b.dep, dest: b.arr, type: b.type || "A319", reg: b.reg || "", callsign: cs || "ASL" + (b.number || ""), off: b.at || quarter(Date.now() + 40 * 60e3) }), "_blank", "noopener"); } }
+  if (k === "vam-book") planLeg(b.dataset.id);
   if (k === "again" && o) openBooking({ dep: o.dep.icao, dest: o.dest.icao, type: o.type, reg: realReg(o.reg), off: o.times.out > Date.now() ? o.times.out : quarter(Date.now() + 40 * 60e3), callsign: o.callsign });
   if (o && /^fuel/.test(k)) {
     const step = (settings.unit === "lb") === (o.units === "lb") ? (o.units === "lb" ? 200 : 100) : o.units === "lb" ? 220.46 : 90.72; // 100 kg or 200 lb as the pilot sees it

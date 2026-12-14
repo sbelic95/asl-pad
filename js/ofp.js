@@ -24,12 +24,18 @@ export function titleCase(s) {
 }
 
 // SimBrief runway analysis (TLR): take-off speeds, flaps, thrust and landing distances for every runway.
-// Present only when the runway analysis was switched on for the OFP. Lengths in metres, elevation in feet, weights in OFP units.
+// Present only when the runway analysis was switched on for the OFP. SimBrief gives all lengths and distances in feet
+// (checked with a real OFP, 14 Dec 2026: EDDM 26R "length": "13123" = 4000 m); here they become metres. Elevation in feet,
+// weights in OFP units, altimeter in inHg.
+const FT_M = 0.3048;
+const ftM = (v) => { const n = num(v); return n == null ? null : Math.round(n * FT_M); };
 function normTlr(x) {
   if (!x || (!x.takeoff && !x.landing)) return null;
   const s = (v) => (v == null || Array.isArray(v) || typeof v === "object" ? "" : String(v).trim());
   const rwy = (r) => ({
-    id: s(r.identifier), len: num(r.length), tora: num(r.length_tora), toda: num(r.length_toda), asda: num(r.length_asda), lda: num(r.length_lda),
+    id: s(r.identifier), len: ftM(r.length), tora: ftM(r.length_tora), toda: ftM(r.length_toda), asda: ftM(r.length_asda), lda: ftM(r.length_lda),
+    // take-off distances: V1 reached (decide), accelerate-stop (reject), take-off with an engine failure (continue), margin to the ASDA
+    decide: ftM(r.distance_decide), reject: ftM(r.distance_reject), cont: ftM(r.distance_continue), margin: ftM(r.distance_margin), slope: num(r.gradient),
     elev: num(r.elevation), course: num(r.true_course) ?? num(r.magnetic_course), hw: num(r.headwind_component), xw: num(r.crosswind_component), ils: s(r.ils_frequency),
     flaps: s(r.flap_setting), thrust: s(r.thrust_setting), bleed: s(r.bleed_setting), antiIce: s(r.anti_ice_setting), flex: num(r.flex_temperature),
     maxTemp: num(r.max_temperature), maxW: num(r.max_weight), limit: s(r.limit_code), v1: num(r.speeds_v1), vr: num(r.speeds_vr), v2: num(r.speeds_v2),
@@ -38,7 +44,7 @@ function normTlr(x) {
   const cond = (c = {}) => ({ apt: s(c.airport_icao), rwy: s(c.planned_runway), w: num(c.planned_weight), flaps: s(c.flap_setting), wdir: num(c.wind_direction),
     wspd: num(c.wind_speed), temp: num(c.temperature), alt: num(c.altimeter), surface: s(c.surface_condition) });
   const dist = (d) => (d ? { w: num(d.weight), flaps: s(d.flap_setting), brake: s(d.brake_setting), rev: s(d.reverser_credit), vref: num(d.speeds_vref),
-    actual: num(d.actual_distance), factored: num(d.factored_distance) } : null);
+    actual: ftM(d.actual_distance), factored: ftM(d.factored_distance) } : null);
   return {
     to: x.takeoff ? { cond: cond(x.takeoff.conditions), rwys: arr(x.takeoff.runway).map(rwy).filter((r) => r.id) } : null,
     ldg: x.landing ? { cond: cond(x.landing.conditions), dry: dist(x.landing.distance_dry), wet: dist(x.landing.distance_wet), rwys: arr(x.landing.runway).map(rwy).filter((r) => r.id) } : null,
